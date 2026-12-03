@@ -483,36 +483,6 @@
         </div>
       </div>
 
-      <!-- COMPACT RECOMMENDED EXTRA STATION BANNER -->
-      <div id="recommendedExtraBanner" class="hidden rounded-xl border border-[#7DD3FC] bg-gradient-to-r from-[#EFF6FF] via-[#E0F2FE] to-[#EFF6FF] px-3.5 py-2.5 shadow-xs">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-7 h-7 rounded-lg bg-[#0284C7] text-white flex items-center justify-center shrink-0 shadow-xs">
-              <i data-lucide="sparkles" class="w-4 h-4"></i>
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#0284C7] text-white">
-                  Better Nearby
-                </span>
-                <h3 id="recExtraTitle" class="text-xs sm:text-sm font-bold text-[#0F294A] truncate"></h3>
-                <span id="recExtraTag" class="text-[11px] font-bold text-[#0369A1]"></span>
-              </div>
-              <p id="recExtraSubtitle" class="text-[11px] text-slate-600 truncate"></p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            id="recExtraActionBtn"
-            onclick="focusRecommendedStation()"
-            class="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold brand-bg shadow-xs transition shrink-0"
-          >
-            <i data-lucide="navigation" class="w-3 h-3 text-white"></i>
-            <span>Focus</span>
-          </button>
-        </div>
-      </div>
 
       <!-- MAIN SPLIT WORKSPACE: Left Ranked Stations (5 cols) + Right Map & 24h Curve (7 cols) -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -631,12 +601,6 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-bold text-[#0F294A]">Chronological Data Split (Europe/Berlin)</h2>
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg">
-              59.5% Free (1)
-            </span>
-            <span class="text-[11px] font-mono font-semibold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-lg">
-              40.5% Occupied (0)
-            </span>
             <span class="text-xs font-mono font-semibold brand-soft-badge px-2.5 py-0.5 rounded-lg border">
               2,586,003 total
             </span>
@@ -903,10 +867,6 @@
               Run the Python inference bridge to populate exact station counts across both Cologne datasets.
             </p>
           </div>
-          <div class="flex items-center gap-2 text-[11px] font-mono">
-            <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">Valid / Active</span>
-            <span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold">Filtered / Busy</span>
-          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
@@ -929,7 +889,7 @@
           </div>
 
           <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-emerald-600">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">4. Merged Stations</span>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">4. Available Stations</span>
             <div id="funnelStep4Count" class="text-base font-extrabold font-mono text-emerald-700 mt-1">16</div>
             <p id="funnelStep4Sub" class="text-[11px] text-slate-600 mt-0.5 truncate">Active map &amp; ranker pool</p>
           </div>
@@ -1041,12 +1001,6 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 flex-wrap">
             <h2 class="text-base font-bold text-[#0F294A]">Dataset Explorer</h2>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Free / Active / In-Panel
-            </span>
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-50 text-red-700 border border-red-200">
-              Occupied / Out-of-Service
-            </span>
           </div>
           <button type="button" onclick="exportActiveTableCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold brand-bg shadow-xs transition">
             <i data-lucide="download" class="w-3.5 h-3.5 text-white"></i>
@@ -1939,25 +1893,6 @@
         focusedStationId = (inRange[0] || hardwareMatched[0] || allScored[0]).id;
       }
 
-      recommendedStationObj = null;
-      if (inRange.length > 0) {
-        const topInRange = inRange[0];
-        const outsideCandidates = hardwareMatched
-          .filter((st) => st.distanceKm > searchRadiusKm && st.distanceKm <= searchRadiusKm + 2.5)
-          .sort((a, b) => b.preds.activeScore - a.preds.activeScore);
-
-        if (
-          outsideCandidates.length > 0 &&
-          outsideCandidates[0].preds.activeScore - topInRange.preds.activeScore >= 12.0
-        ) {
-          recommendedStationObj = {
-            station: outsideCandidates[0],
-            gain: (outsideCandidates[0].preds.activeScore - topInRange.preds.activeScore).toFixed(1)
-          };
-        }
-      }
-
-      renderRecommendedBanner();
       renderRankedStationCards(inRange, hardwareMatched.length);
       updateMapView(hardwareMatched, inRange, recenterMap);
 
@@ -2515,7 +2450,7 @@
         const blueCellBg = (val, denom) => {
           const ratio = val / denom;
           if (ratio > 0.65) return "bg-[#0F294A] text-white";
-          if (ratio > 0.45) return "bg-[#1D4ED8] text-white";
+          if (ratio > 0.47) return "bg-[#1D4ED8] text-white";
           if (ratio > 0.25) return "bg-[#BAE6FD] text-[#0F294A]";
           return "bg-[#EFF6FF] text-[#1E3A8A]";
         };
