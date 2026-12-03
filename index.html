@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cologne EV Charging Availability Predictor</title>
 
-  <!-- Optional auto-loaded output from connect_cologne_data.py -->
+  <!-- Auto-loaded output from the Python inference bridge -->
   <script src="cologne_stations_data.js" onerror="window.__PRELOADED_COLOGNE_DATA__ = null;"></script>
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
@@ -22,9 +22,6 @@
           fontFamily: {
             sans: ['Inter', 'system-ui', 'sans-serif'],
             mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            canvas: '#F8FAFC',
           }
         },
       },
@@ -38,18 +35,144 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
-  <!-- PapaParse (CSV) & SheetJS (XLSX) for Direct Browser File Connection -->
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <style>
+    :root {
+      /* Multi-Tone Blue & Ice Alabaster Theme */
+      --canvas-bg: #F4F7FB;
+      --card-surface: #FFFFFF;
+      --surface-glacier: #EBF1F8;
+      --surface-frost: #F3F6FA;
+      --border-blue: #D2DFEE;
+
+      --navy-midnight: #0F294A;
+      --blue-royal: #1D4ED8;
+      --blue-royal-hover: #1E40AF;
+      --blue-cerulean: #0284C7;
+      --blue-indigo: #4338CA;
+      --blue-cyan: #0891B2;
+
+      --tint-royal: #EFF6FF;
+      --tint-royal-border: #BFDBFE;
+      --tint-sky: #E0F2FE;
+      --tint-sky-border: #BAE6FD;
+
+      --pin-ring: rgba(29, 78, 216, 0.24);
+    }
+
     body {
-      background-color: #F8FAFC;
+      background-color: var(--canvas-bg);
       color: #0F172A;
       -webkit-font-smoothing: antialiased;
+    }
+
+    .blue-card {
+      background-color: var(--card-surface);
+      border-color: var(--border-blue);
+      box-shadow: 0 2px 8px -2px rgba(15, 41, 74, 0.05);
+    }
+
+    .brand-bg {
+      background-color: var(--blue-royal) !important;
+      border-color: var(--blue-royal) !important;
+      color: #FFFFFF !important;
+    }
+
+    .brand-bg:hover {
+      background-color: var(--blue-royal-hover) !important;
+    }
+
+    .pill-inactive {
+      background-color: var(--surface-glacier);
+      color: #334155;
+      border-color: transparent;
+    }
+
+    .pill-inactive:hover {
+      background-color: #DCE6F3;
+      color: #0F294A;
+    }
+
+    .ds-tab-inactive {
+      background-color: var(--surface-glacier);
+      color: #334155;
+      font-weight: 600;
+    }
+
+    .ds-tab-inactive:hover {
+      background-color: #DCE6F3;
+      color: #0F294A;
+    }
+
+    .model-btn-inactive {
+      background-color: var(--surface-frost);
+      color: #334155;
+      border-color: var(--border-blue);
+    }
+
+    .model-btn-inactive:hover {
+      background-color: var(--surface-glacier);
+      border-color: #93C5FD;
+    }
+
+    .day-btn-active {
+      background-color: #FFFFFF;
+      color: var(--blue-royal);
+      font-weight: 700;
+      border: 1px solid #93C5FD;
+      box-shadow: 0 1px 3px rgba(29, 78, 216, 0.12);
+    }
+
+    .day-btn-inactive {
+      color: #475569;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .day-btn-inactive:hover {
+      color: #0F294A;
+      background-color: rgba(255, 255, 255, 0.55);
+    }
+
+    .nav-tab-active {
+      background-color: var(--blue-royal);
+      color: #FFFFFF;
+      box-shadow: 0 1px 4px rgba(29, 78, 216, 0.25);
+    }
+
+    .nav-tab-inactive {
+      color: #334155;
+    }
+
+    .nav-tab-inactive:hover {
+      color: #0F294A;
+      background-color: rgba(255, 255, 255, 0.6);
+    }
+
+    .brand-soft-badge {
+      background-color: var(--tint-royal) !important;
+      border-color: var(--tint-royal-border) !important;
+      color: var(--blue-royal) !important;
+    }
+
+    .sky-soft-badge {
+      background-color: var(--tint-sky) !important;
+      border-color: var(--tint-sky-border) !important;
+      color: #0369A1 !important;
+    }
+
+    .brand-card-focus {
+      background: linear-gradient(135deg, #FFFFFF 0%, #EFF6FF 100%) !important;
+      border-color: var(--blue-royal) !important;
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16), 0 4px 12px -2px rgba(29, 78, 216, 0.12) !important;
+    }
+
+    .brand-input:focus {
+      outline: none;
+      border-color: var(--blue-royal) !important;
+      box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.15) !important;
     }
 
     ::-webkit-scrollbar {
@@ -57,15 +180,15 @@
       height: 5px;
     }
     ::-webkit-scrollbar-track {
-      background: #F1F5F9;
+      background: #EBF1F8;
       border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb {
-      background: #CBD5E1;
+      background: #B6C9E2;
       border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb:hover {
-      background: #94A3B8;
+      background: #8FAED4;
     }
 
     #cologneMap {
@@ -77,13 +200,14 @@
 
     .leaflet-popup-content-wrapper {
       border-radius: 0.75rem;
-      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14);
+      background-color: #FFFFFF;
+      box-shadow: 0 10px 25px -5px rgba(15, 41, 74, 0.16);
       font-family: 'Inter', sans-serif;
-      border: 1px solid #E2E8F0;
+      border: 1px solid #D2DFEE;
     }
 
     input[type="range"] {
-      accent-color: #4F46E5;
+      accent-color: #1D4ED8;
     }
 
     .tab-panel {
@@ -99,150 +223,105 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 22px;
-      height: 22px;
-      background: #4F46E5;
+      width: 24px;
+      height: 24px;
+      background: linear-gradient(135deg, #2563EB, #1E40AF);
       border: 3px solid #FFFFFF;
       border-radius: 9999px;
-      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.25), 0 4px 10px rgba(15, 23, 42, 0.3);
+      box-shadow: 0 0 0 4px var(--pin-ring), 0 4px 10px rgba(15, 41, 74, 0.30);
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900">
+<body class="min-h-screen flex flex-col text-slate-900">
 
   <!-- ===================================================================== -->
   <!-- STICKY TOP NAVIGATION BAR                                             -->
   <!-- ===================================================================== -->
-  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#E2E8F0]">
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#D2DFEE]">
     <div class="max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-2 gap-2">
-        <!-- Brand Identity -->
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between py-2.5 gap-2">
+        <!-- Brand Identity: Layered Midnight, Royal & Sky Blue Hexagon -->
         <div class="flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
-            <div class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-xs shrink-0">
-              <i data-lucide="zap" class="w-4 h-4"></i>
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              <svg viewBox="0 0 40 40" class="w-9 h-9" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Cologne EV Cockpit Logo">
+                <defs>
+                  <linearGradient id="navyRoyalGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#0F294A" />
+                    <stop offset="100%" stop-color="#1D4ED8" />
+                  </linearGradient>
+                </defs>
+                <rect width="40" height="40" rx="10" fill="url(#navyRoyalGrad)" />
+                <polygon
+                  points="20,5.5 32.5,12.75 32.5,27.25 20,34.5 7.5,27.25 7.5,12.75"
+                  stroke="#38BDF8"
+                  stroke-width="1.5"
+                  fill="rgba(56, 189, 248, 0.08)"
+                />
+                <path
+                  d="M12.5 16.5A8.5 8.5 0 1 1 13.8 25.6"
+                  stroke="#BAE6FD"
+                  stroke-opacity="0.7"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M18.6 13.5L15.4 20.1H18.4L16.8 26.5"
+                  stroke="#FFFFFF"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M23.4 13.5L20.2 20.1H23.2L21.6 26.5"
+                  stroke="#7DD3FC"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h1 class="text-sm font-bold tracking-tight text-slate-900">
+                <h1 class="text-sm font-bold tracking-tight text-[#0F294A]">
                   Cologne EV Availability Predictor
                 </h1>
-                <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-[#E2E8F0]">
-                  v3.1
+                <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold sky-soft-badge border">
+                  KÖLN &middot; v3.7
                 </span>
               </div>
               <p id="headerSubtitle" class="text-[11px] text-slate-500">
-                16 Demo Stations &middot; Connect CSV/XLSX for 412+
+                16 Demo Stations &middot; Cologne EV Network
               </p>
             </div>
           </div>
-
-          <!-- Mobile Connect Files Button -->
-          <button
-            type="button"
-            onclick="openFileConnectorModal()"
-            class="flex lg:hidden items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white shadow-xs shrink-0"
-          >
-            <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
-            <span>Connect</span>
-          </button>
         </div>
 
-        <!-- Navigation Tabs + File Connector & Status Pill -->
-        <div class="flex items-center justify-between lg:justify-end gap-2 flex-wrap">
-          <nav class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-[#E2E8F0]" aria-label="Primary Navigation">
-            <button id="nav-dashboard" onclick="switchPage('dashboard')" class="nav-tab px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 bg-white text-indigo-600 shadow-xs">
+        <!-- Navigation Tabs & Status Pill -->
+        <div class="flex items-center justify-between lg:justify-end gap-2.5 flex-wrap">
+          <nav class="flex items-center bg-[#EBF1F8] p-0.5 rounded-lg border border-[#D2DFEE]" aria-label="Primary Navigation">
+            <button id="nav-dashboard" onclick="switchPage('dashboard')" class="nav-tab nav-tab-active px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5">
               <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
               <span>Dashboard</span>
             </button>
-            <button id="nav-evaluation" onclick="switchPage('evaluation')" class="nav-tab px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+            <button id="nav-evaluation" onclick="switchPage('evaluation')" class="nav-tab nav-tab-inactive px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5">
               <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
               <span>Evaluation</span>
             </button>
-            <button id="nav-rawdata" onclick="switchPage('rawdata')" class="nav-tab px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+            <button id="nav-rawdata" onclick="switchPage('rawdata')" class="nav-tab nav-tab-inactive px-3 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5">
               <i data-lucide="database" class="w-3.5 h-3.5"></i>
               <span>Raw Data</span>
             </button>
           </nav>
 
-          <button
-            type="button"
-            onclick="openFileConnectorModal()"
-            class="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition"
-          >
-            <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
-            <span>Connect Data</span>
-          </button>
-
-          <div id="datasetStatusPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-            <span id="datasetStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <div id="datasetStatusPill" class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold sky-soft-badge border">
+            <span id="datasetStatusDot" class="w-1.5 h-1.5 rounded-full bg-[#0284C7]"></span>
             <span id="datasetStatusText">16 Demo</span>
           </div>
         </div>
       </div>
     </div>
   </header>
-
-  <!-- ===================================================================== -->
-  <!-- LOCAL FILE CONNECTOR MODAL (CSV + XLSX)                               -->
-  <!-- ===================================================================== -->
-  <div id="fileConnectorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-    <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xl max-w-lg w-full p-5 space-y-4">
-      <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-        <div>
-          <h2 class="text-base font-bold text-slate-900">Connect Local Datasets</h2>
-          <p class="text-xs text-slate-500 mt-0.5">
-            Select CSV and XLSX files to load all stations onto the map and ranker.
-          </p>
-        </div>
-        <button type="button" onclick="closeFileConnectorModal()" class="text-slate-400 hover:text-slate-700 p-1">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <div class="space-y-3">
-        <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
-          <label for="csvFileInput" class="block text-xs font-bold text-slate-800">
-            1. Occupancy CSV (<code class="font-mono text-indigo-600">chargemyride-belegung-*.csv</code>)
-          </label>
-          <input
-            type="file"
-            id="csvFileInput"
-            accept=".csv,.txt"
-            class="block w-full text-xs text-slate-600 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white hover:file:bg-indigo-700 cursor-pointer"
-          />
-        </div>
-
-        <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
-          <label for="xlsxFileInput" class="block text-xs font-bold text-slate-800">
-            2. Half-Hourly Panel (<code class="font-mono text-indigo-600">cologne_30min.xlsx</code>)
-          </label>
-          <input
-            type="file"
-            id="xlsxFileInput"
-            accept=".xlsx,.xls,.csv"
-            class="block w-full text-xs text-slate-600 file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer"
-          />
-        </div>
-
-        <div id="connectorProgressBox" class="hidden p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-medium text-indigo-900">
-          Parsing files...
-        </div>
-      </div>
-
-      <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <span class="text-[11px] text-slate-500">Or run <code class="font-mono">connect_cologne_data.py</code> for auto-load.</span>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="closeFileConnectorModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">
-            Cancel
-          </button>
-          <button type="button" id="processFilesBtn" onclick="processSelectedLocalFiles()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs">
-            Load Stations
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
 
   <!-- ===================================================================== -->
   <!-- MAIN APPLICATION CONTENT                                              -->
@@ -255,26 +334,30 @@
     <section id="page-dashboard" class="tab-panel space-y-4">
 
       <!-- TOP CONTROL STUDIO -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-          <h2 class="text-sm font-bold text-slate-900">Arrival &amp; Model Controls</h2>
+      <div class="blue-card rounded-2xl border p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D2DFEE]/80 pb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-[#1D4ED8]"></span>
+            <h2 class="text-sm font-bold text-[#0F294A]">Arrival &amp; Model Controls</h2>
+          </div>
 
-          <div id="autoWeatherPill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-[#E2E8F0] text-[11px] font-medium text-slate-700">
-            <i data-lucide="cloud-sun" class="w-3.5 h-3.5 text-indigo-600"></i>
-            <span id="autoWeatherText">Weather: 6.4&deg;C &middot; 0.2 mm</span>
+          <div id="autoWeatherPill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg sky-soft-badge border text-[11px] font-semibold" title="Live 7-day hourly weather via Open-Meteo API">
+            <i data-lucide="cloud-sun" class="w-3.5 h-3.5 text-[#0284C7]"></i>
+            <span id="autoWeatherText">Weather: Loading Open-Meteo...</span>
           </div>
         </div>
 
         <!-- 3-Column Control Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-          <!-- Col 1 (5 cols): Destination + Radius (Presets + Custom Input) -->
+          <!-- Col 1 (5 cols): Destination + Radius -->
           <div class="lg:col-span-5 space-y-2.5">
             <div class="flex items-center justify-between">
-              <label for="locationSearchInput" class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                1. Destination
+              <label for="locationSearchInput" class="text-[11px] font-bold uppercase tracking-wider text-[#1D4ED8] flex items-center gap-1.5">
+                <span class="w-4 h-4 rounded bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] inline-flex items-center justify-center text-[10px]">1</span>
+                <span>Destination</span>
               </label>
-              <span id="originCoordsLabel" class="text-[11px] font-mono text-slate-400">50.9413&deg;N, 6.9583&deg;E</span>
+              <span id="originCoordsLabel" class="text-[11px] font-mono text-slate-500">50.9331&deg;N, 6.9880&deg;E</span>
             </div>
 
             <div class="flex gap-1.5">
@@ -282,29 +365,29 @@
                 <input
                   type="text"
                   id="locationSearchInput"
-                  value="Cologne Cathedral (Dom / Hauptbahnhof)"
+                  value="Pinned (50.9331, 6.9880)"
                   placeholder="Search address, district, or landmark..."
                   oninput="handleLocationInput(this.value)"
                   onfocus="handleLocationInput(this.value)"
                   onkeydown="if(event.key==='Enter'){ event.preventDefault(); geocodeTypedAddress(); }"
                   autocomplete="off"
-                  class="w-full pl-8 pr-7 py-2 text-xs font-medium bg-slate-50 border border-[#E2E8F0] rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition"
+                  class="w-full pl-8 pr-7 py-2 text-xs font-medium bg-[#F3F6FA] border border-[#D2DFEE] rounded-xl brand-input focus:bg-white transition"
                 />
-                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
-                <button type="button" onclick="clearLocationSearch()" title="Clear" class="absolute right-2 top-2 text-slate-400 hover:text-slate-600">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-[#0284C7] absolute left-2.5 top-2.5"></i>
+                <button type="button" onclick="clearLocationSearch()" title="Clear" class="absolute right-2 top-2 text-slate-400 hover:text-slate-700">
                   <i data-lucide="x" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <div id="locationAutocomplete" class="hidden absolute left-0 right-0 mt-1 bg-white border border-[#E2E8F0] rounded-xl shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100"></div>
+                <div id="locationAutocomplete" class="hidden absolute left-0 right-0 mt-1 bg-white border border-[#D2DFEE] rounded-xl shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100"></div>
               </div>
 
               <button
                 type="button"
                 onclick="useMyGpsLocation()"
                 title="Use Current GPS Location"
-                class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-[#E2E8F0] transition flex items-center gap-1 text-xs font-semibold shrink-0"
+                class="px-2.5 py-2 rounded-xl sky-soft-badge hover:bg-[#BAE6FD]/60 border transition flex items-center gap-1 text-xs font-semibold shrink-0"
               >
-                <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <i data-lucide="locate-fixed" class="w-3.5 h-3.5 text-[#0284C7]"></i>
                 <span class="hidden sm:inline">GPS</span>
               </button>
             </div>
@@ -312,10 +395,10 @@
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <label for="customRadiusInput" class="text-xs font-semibold text-slate-500">Radius:</label>
               <div class="flex items-center gap-1.5 flex-wrap">
-                <button type="button" data-radius="0.5" onclick="setSearchRadius(0.5)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">0.5</button>
-                <button type="button" data-radius="1.0" onclick="setSearchRadius(1.0)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow-xs transition">1.0</button>
-                <button type="button" data-radius="1.5" onclick="setSearchRadius(1.5)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">1.5</button>
-                <div id="customRadiusWrapper" class="flex items-center bg-slate-50 border border-[#E2E8F0] rounded-lg px-2 py-0.5 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:bg-white transition">
+                <button type="button" data-radius="0.5" onclick="setSearchRadius(0.5)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold pill-inactive transition">0.5</button>
+                <button type="button" data-radius="1.0" onclick="setSearchRadius(1.0)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold brand-bg shadow-xs transition">1.0</button>
+                <button type="button" data-radius="1.5" onclick="setSearchRadius(1.5)" class="radius-pill px-2 py-1 rounded-lg text-xs font-semibold pill-inactive transition">1.5</button>
+                <div id="customRadiusWrapper" class="flex items-center bg-[#F3F6FA] border border-[#D2DFEE] rounded-lg px-2 py-0.5 focus-within:bg-white transition">
                   <input
                     type="number"
                     id="customRadiusInput"
@@ -327,7 +410,7 @@
                     oninput="handleCustomRadiusInput(this.value)"
                     onchange="commitCustomRadiusInput(this.value)"
                     onkeydown="if(event.key==='Enter'){ event.preventDefault(); commitCustomRadiusInput(this.value); this.blur(); }"
-                    class="w-12 bg-transparent text-xs font-mono font-bold text-slate-800 text-right focus:outline-none"
+                    class="w-12 bg-transparent text-xs font-mono font-bold text-[#0F294A] text-right focus:outline-none"
                   />
                   <span class="text-[11px] font-mono text-slate-500 ml-1 select-none">km</span>
                 </div>
@@ -335,62 +418,62 @@
             </div>
           </div>
 
-          <!-- Col 2 (4 cols): Arrival Day & Time -->
-          <div class="lg:col-span-4 space-y-2.5 lg:border-l lg:border-slate-100 lg:pl-4">
+          <!-- Col 2 (4 cols): Arrival Day (7 Days of Week) & Time -->
+          <div class="lg:col-span-4 space-y-2.5 lg:border-l lg:border-[#D2DFEE]/80 lg:pl-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">2. Arrival</span>
-              <span id="arrivalSummaryBadge" class="text-xs font-mono font-semibold text-indigo-600">Today &middot; 17:30</span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#0284C7] flex items-center gap-1.5">
+                <span class="w-4 h-4 rounded bg-[#E0F2FE] border border-[#BAE6FD] text-[#0284C7] inline-flex items-center justify-center text-[10px]">2</span>
+                <span>Arrival Day &amp; Time</span>
+              </span>
+              <span id="arrivalSummaryBadge" class="text-xs font-mono font-bold text-[#1D4ED8]">Today &middot; 17:30</span>
             </div>
 
-            <div class="grid grid-cols-2 gap-1 bg-slate-100 p-0.5 rounded-xl border border-[#E2E8F0]">
-              <button type="button" id="dayBtn-today" onclick="setArrivalDay('today')" class="py-1 px-2 rounded-lg text-xs font-bold bg-white text-indigo-600 shadow-xs transition">
-                Today
-              </button>
-              <button type="button" id="dayBtn-tomorrow" onclick="setArrivalDay('tomorrow')" class="py-1 px-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
-                Tomorrow
-              </button>
-            </div>
+            <!-- 7-Day Selector (Mon–Sun) -->
+            <div id="daySelectorBar" class="grid grid-cols-7 gap-1 bg-[#EBF1F8] p-1 rounded-xl border border-[#D2DFEE]"></div>
 
             <div class="grid grid-cols-12 gap-1.5 items-center">
               <div class="col-span-3">
-                <select id="arrivalHourSelect" onchange="runDashboardInference()" aria-label="Arrival Hour" class="w-full px-2 py-1.5 text-xs font-mono font-bold bg-slate-50 border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                <select id="arrivalHourSelect" onchange="runDashboardInference()" aria-label="Arrival Hour" class="w-full px-2 py-1.5 text-xs font-mono font-bold bg-[#F3F6FA] border border-[#D2DFEE] rounded-lg text-[#0F294A] brand-input"></select>
               </div>
               <div class="col-span-3">
-                <select id="arrivalMinuteSelect" onchange="runDashboardInference()" aria-label="Arrival Minute" class="w-full px-2 py-1.5 text-xs font-mono font-bold bg-slate-50 border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <select id="arrivalMinuteSelect" onchange="runDashboardInference()" aria-label="Arrival Minute" class="w-full px-2 py-1.5 text-xs font-mono font-bold bg-[#F3F6FA] border border-[#D2DFEE] rounded-lg text-[#0F294A] brand-input">
                   <option value="0">00</option>
                   <option value="30" selected>30</option>
                 </select>
               </div>
               <div class="col-span-6 flex flex-wrap gap-1 justify-end">
-                <button type="button" onclick="applyTimePreset(8, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">08:30</button>
-                <button type="button" onclick="applyTimePreset(12, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">12:30</button>
-                <button type="button" onclick="applyTimePreset(17, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">17:30</button>
-                <button type="button" onclick="applyTimePreset(21, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">21:30</button>
+                <button type="button" onclick="applyTimePreset(8, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold pill-inactive transition">08:30</button>
+                <button type="button" onclick="applyTimePreset(12, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold pill-inactive transition">12:30</button>
+                <button type="button" onclick="applyTimePreset(17, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold brand-soft-badge border transition">17:30</button>
+                <button type="button" onclick="applyTimePreset(21, 30)" class="px-1.5 py-1 rounded text-[10px] font-mono font-semibold pill-inactive transition">21:30</button>
               </div>
             </div>
           </div>
 
           <!-- Col 3 (3 cols): Active Models -->
-          <div class="lg:col-span-3 space-y-2 lg:border-l lg:border-slate-100 lg:pl-4">
+          <div class="lg:col-span-3 space-y-2 lg:border-l lg:border-[#D2DFEE]/80 lg:pl-4">
             <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">3. Models</span>
-              <span id="ensembleModeLabel" class="text-[11px] font-semibold text-indigo-600">Mean (2)</span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-[#4338CA] flex items-center gap-1.5">
+                <span class="w-4 h-4 rounded bg-[#EEF2FF] border border-[#C7D2FE] text-[#4338CA] inline-flex items-center justify-center text-[10px]">3</span>
+                <span>Models</span>
+              </span>
+              <span id="ensembleModeLabel" class="text-[11px] font-bold text-[#1D4ED8]">Mean (2)</span>
             </div>
 
             <div class="grid grid-cols-1 gap-1" id="modelToggleGroup">
-              <button type="button" data-model="mlp" onclick="toggleModelSelection('mlp')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white border border-indigo-600 transition">
+              <button type="button" data-model="mlp" onclick="toggleModelSelection('mlp')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold brand-bg border transition">
                 <span>MLP Neural Net</span>
-                <span class="font-mono text-[10px] opacity-90">0.7130</span>
+                <span class="font-mono text-[10px] text-blue-100">0.7130</span>
               </button>
-              <button type="button" data-model="catboost" onclick="toggleModelSelection('catboost')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-600 text-white border border-indigo-600 transition">
+              <button type="button" data-model="catboost" onclick="toggleModelSelection('catboost')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold brand-bg border transition">
                 <span>CatBoost</span>
-                <span class="font-mono text-[10px] opacity-90">0.7118</span>
+                <span class="font-mono text-[10px] text-blue-100">0.7118</span>
               </button>
-              <button type="button" data-model="logreg" onclick="toggleModelSelection('logreg')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-50 text-slate-700 border border-[#E2E8F0] hover:bg-slate-100 transition">
+              <button type="button" data-model="logreg" onclick="toggleModelSelection('logreg')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold model-btn-inactive border transition">
                 <span>Logistic Reg.</span>
                 <span class="font-mono text-[10px] text-slate-400">0.7042</span>
               </button>
-              <button type="button" data-model="rf" onclick="toggleModelSelection('rf')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-50 text-slate-700 border border-[#E2E8F0] hover:bg-slate-100 transition">
+              <button type="button" data-model="rf" onclick="toggleModelSelection('rf')" class="model-toggle-btn flex items-center justify-between px-2.5 py-1 rounded-lg text-[11px] font-semibold model-btn-inactive border transition">
                 <span>Random Forest</span>
                 <span class="font-mono text-[10px] text-slate-400">0.6985</span>
               </button>
@@ -401,19 +484,19 @@
       </div>
 
       <!-- COMPACT RECOMMENDED EXTRA STATION BANNER -->
-      <div id="recommendedExtraBanner" class="hidden rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50 via-amber-50/70 to-emerald-50/60 px-3.5 py-2.5 shadow-xs">
+      <div id="recommendedExtraBanner" class="hidden rounded-xl border border-[#7DD3FC] bg-gradient-to-r from-[#EFF6FF] via-[#E0F2FE] to-[#EFF6FF] px-3.5 py-2.5 shadow-xs">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-7 h-7 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+            <div class="w-7 h-7 rounded-lg bg-[#0284C7] text-white flex items-center justify-center shrink-0 shadow-xs">
               <i data-lucide="sparkles" class="w-4 h-4"></i>
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500 text-white">
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#0284C7] text-white">
                   Better Nearby
                 </span>
-                <h3 id="recExtraTitle" class="text-xs sm:text-sm font-bold text-slate-900 truncate"></h3>
-                <span id="recExtraTag" class="text-[11px] font-semibold text-amber-800"></span>
+                <h3 id="recExtraTitle" class="text-xs sm:text-sm font-bold text-[#0F294A] truncate"></h3>
+                <span id="recExtraTag" class="text-[11px] font-bold text-[#0369A1]"></span>
               </div>
               <p id="recExtraSubtitle" class="text-[11px] text-slate-600 truncate"></p>
             </div>
@@ -423,9 +506,9 @@
             type="button"
             id="recExtraActionBtn"
             onclick="focusRecommendedStation()"
-            class="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-indigo-600 text-white shadow-xs transition shrink-0"
+            class="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold brand-bg shadow-xs transition shrink-0"
           >
-            <i data-lucide="navigation" class="w-3 h-3"></i>
+            <i data-lucide="navigation" class="w-3 h-3 text-white"></i>
             <span>Focus</span>
           </button>
         </div>
@@ -437,94 +520,94 @@
         <!-- LEFT COLUMN: Ranked Stations + Hardware Filters -->
         <div class="lg:col-span-5 space-y-2.5">
           <div class="flex items-center justify-between px-0.5">
-            <h3 class="text-sm font-bold text-slate-900">Nearby Stations</h3>
-            <span id="rankedCountBadge" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-white border border-[#E2E8F0] text-slate-700">
+            <h3 class="text-sm font-bold text-[#0F294A]">Nearby Stations</h3>
+            <span id="rankedCountBadge" class="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold brand-soft-badge border">
               0 / 0
             </span>
           </div>
 
           <!-- Search + Hardware Filters -->
-          <div class="bg-white rounded-xl border border-[#E2E8F0] p-2.5 space-y-2 shadow-xs">
+          <div class="blue-card rounded-xl border p-2.5 space-y-2">
             <div class="relative">
               <input
                 type="text"
                 id="stationFilterInput"
                 placeholder="Filter ID, district, operator..."
                 oninput="stationListLimit = 80; runDashboardInference(false);"
-                class="w-full pl-7 pr-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white"
+                class="w-full pl-7 pr-2.5 py-1.5 text-xs font-medium bg-[#F3F6FA] border border-[#D2DFEE] rounded-lg brand-input focus:bg-white"
               />
-              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2 top-2"></i>
+              <i data-lucide="search" class="w-3.5 h-3.5 text-[#0284C7] absolute left-2 top-2"></i>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
               <div class="flex items-center gap-1">
                 <span class="font-semibold text-slate-500">Plug:</span>
-                <button type="button" data-conn="all" onclick="setConnectorFilter('all')" class="conn-pill px-2 py-0.5 rounded font-semibold bg-indigo-600 text-white transition">All</button>
-                <button type="button" data-conn="ccs" onclick="setConnectorFilter('ccs')" class="conn-pill px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">CCS</button>
-                <button type="button" data-conn="type2" onclick="setConnectorFilter('type2')" class="conn-pill px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">Type 2</button>
+                <button type="button" data-conn="all" onclick="setConnectorFilter('all')" class="conn-pill px-2 py-0.5 rounded font-semibold brand-bg transition">All</button>
+                <button type="button" data-conn="ccs" onclick="setConnectorFilter('ccs')" class="conn-pill px-2 py-0.5 rounded font-semibold pill-inactive transition">CCS</button>
+                <button type="button" data-conn="type2" onclick="setConnectorFilter('type2')" class="conn-pill px-2 py-0.5 rounded font-semibold pill-inactive transition">Type 2</button>
               </div>
 
               <div class="flex items-center gap-1">
                 <span class="font-semibold text-slate-500">kW:</span>
-                <button type="button" data-power="all" onclick="setPowerFilter('all')" class="power-pill px-2 py-0.5 rounded font-semibold bg-indigo-600 text-white transition">All</button>
-                <button type="button" data-power="ac22" onclick="setPowerFilter('ac22')" class="power-pill px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">&le;22</button>
-                <button type="button" data-power="fast50" onclick="setPowerFilter('fast50')" class="power-pill px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">50+</button>
-                <button type="button" data-power="ultra150" onclick="setPowerFilter('ultra150')" class="power-pill px-2 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition">150+</button>
+                <button type="button" data-power="all" onclick="setPowerFilter('all')" class="power-pill px-2 py-0.5 rounded font-semibold brand-bg transition">All</button>
+                <button type="button" data-power="ac22" onclick="setPowerFilter('ac22')" class="power-pill px-2 py-0.5 rounded font-semibold pill-inactive transition">&le;22</button>
+                <button type="button" data-power="fast50" onclick="setPowerFilter('fast50')" class="power-pill px-2 py-0.5 rounded font-semibold pill-inactive transition">50+</button>
+                <button type="button" data-power="ultra150" onclick="setPowerFilter('ultra150')" class="power-pill px-2 py-0.5 rounded font-semibold pill-inactive transition">150+</button>
               </div>
             </div>
           </div>
 
-          <div id="rankedStationsList" class="space-y-2 max-h-[680px] overflow-y-auto pr-1">
-            <!-- Populated dynamically via JS -->
-          </div>
+          <div id="rankedStationsList" class="space-y-2 max-h-[680px] overflow-y-auto pr-1"></div>
         </div>
 
         <!-- RIGHT COLUMN: Focused Station + Map + 24h Curve -->
         <div class="lg:col-span-7 space-y-3.5">
 
           <!-- Compact Focused Station Bar -->
-          <div id="focusedStationHeader" class="bg-white rounded-xl border border-[#E2E8F0] shadow-xs px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2 min-w-0">
-              <i data-lucide="pin" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+          <div id="focusedStationHeader" class="blue-card rounded-xl border border-l-4 border-l-[#1D4ED8] px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-7 h-7 rounded-lg sky-soft-badge border flex items-center justify-center shrink-0">
+                <i data-lucide="plug-zap" class="w-4 h-4 text-[#0284C7]"></i>
+              </div>
               <div class="min-w-0">
-                <h3 id="focusedStationTitle" class="text-xs sm:text-sm font-bold text-slate-900 truncate">&mdash;</h3>
+                <h3 id="focusedStationTitle" class="text-xs sm:text-sm font-bold text-[#0F294A] truncate">&mdash;</h3>
                 <p id="focusedStationMeta" class="text-[11px] text-slate-500 truncate">&mdash;</p>
               </div>
             </div>
-            <span id="focusedStationProb" class="font-mono text-base font-extrabold text-indigo-600 shrink-0">&mdash;%</span>
+            <span id="focusedStationProb" class="font-mono text-base font-extrabold text-[#1D4ED8] shrink-0">&mdash;%</span>
           </div>
 
           <!-- Interactive Cologne Map -->
-          <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-3.5">
+          <div class="blue-card rounded-2xl border p-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div>
-                <h3 class="text-sm font-bold text-slate-900">Availability Map</h3>
-                <p class="text-[11px] text-slate-500">Click map to set destination &middot; Click dot to inspect</p>
+                <h3 class="text-sm font-bold text-[#0F294A]">Availability Map</h3>
+                <p class="text-[11px] text-slate-500">Click map to pin destination &middot; Click dot to inspect</p>
               </div>
-              <div class="flex items-center gap-2.5 text-[11px] font-mono font-semibold bg-slate-50 px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
+              <div class="flex items-center gap-2.5 text-[11px] font-mono font-semibold bg-[#F3F6FA] px-2.5 py-1 rounded-lg border border-[#D2DFEE]">
                 <span class="flex items-center gap-1 text-emerald-700">
-                  <span class="w-2 h-2 rounded-full bg-[#10B981]"></span>&ge;65%
+                  <span class="w-2 h-2 rounded-full bg-[#16A34A]"></span>&ge;65%
                 </span>
                 <span class="flex items-center gap-1 text-amber-700">
-                  <span class="w-2 h-2 rounded-full bg-[#F59E0B]"></span>40&ndash;64%
+                  <span class="w-2 h-2 rounded-full bg-[#D97706]"></span>40&ndash;64%
                 </span>
-                <span class="flex items-center gap-1 text-rose-700">
-                  <span class="w-2 h-2 rounded-full bg-[#F43F5E]"></span>&lt;40%
+                <span class="flex items-center gap-1 text-red-700">
+                  <span class="w-2 h-2 rounded-full bg-[#DC2626]"></span>&lt;40%
                 </span>
               </div>
             </div>
 
-            <div id="cologneMap" class="border border-[#E2E8F0]"></div>
+            <div id="cologneMap" class="border border-[#D2DFEE]"></div>
           </div>
 
           <!-- 24-Hour Half-Hourly Diurnal Curve -->
-          <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-3.5">
+          <div class="blue-card rounded-2xl border p-3.5">
             <div class="flex items-center justify-between gap-2 mb-2">
               <div class="min-w-0">
-                <h3 class="text-sm font-bold text-slate-900">24h Availability Curve</h3>
+                <h3 class="text-sm font-bold text-[#0F294A]">24h Availability Curve</h3>
                 <p id="diurnalChartSubtitle" class="text-[11px] text-slate-500 truncate">Click curve to select arrival time</p>
               </div>
-              <span id="diurnalCursorBadge" class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+              <span id="diurnalCursorBadge" class="px-2 py-0.5 rounded-md text-xs font-mono font-bold brand-soft-badge border shrink-0">
                 17:30
               </span>
             </div>
@@ -539,57 +622,56 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- PAGE 2: MODEL EVALUATION                                            -->
+    <!-- PAGE 2: MODEL EVALUATION (WITH GREEN/RED METRICS & BLUE MATRICES)   -->
     <!-- =================================================================== -->
     <section id="page-evaluation" class="tab-panel hidden space-y-4">
 
-      <!-- Chronological Data Split -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3.5">
+      <!-- Chronological Data Split: Training, Validation & Test Set -->
+      <div class="blue-card rounded-2xl border p-4 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Chronological Data Split (Europe/Berlin)</h2>
-          <span class="text-xs font-mono bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-[#E2E8F0]">
-            2,586,003 intervals
-          </span>
+          <h2 class="text-base font-bold text-[#0F294A]">Chronological Data Split (Europe/Berlin)</h2>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg">
+              59.5% Free (1)
+            </span>
+            <span class="text-[11px] font-mono font-semibold bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded-lg">
+              40.5% Occupied (0)
+            </span>
+            <span class="text-xs font-mono font-semibold brand-soft-badge px-2.5 py-0.5 rounded-lg border">
+              2,586,003 total
+            </span>
+          </div>
         </div>
 
-        <div class="w-full h-3 rounded-full overflow-hidden flex bg-slate-100 border border-[#E2E8F0]">
-          <div style="width: 64.6%" class="bg-indigo-600 h-full" title="Train: 64.6%"></div>
-          <div style="width: 18.2%" class="bg-sky-500 h-full" title="Validation: 18.2%"></div>
-          <div style="width: 17.2%" class="bg-emerald-500 h-full" title="Holdout Test: 17.1%"></div>
+        <div class="w-full h-3 rounded-full overflow-hidden flex bg-[#EBF1F8] border border-[#D2DFEE]">
+          <div style="width: 64.6%" class="bg-[#0F294A] h-full" title="Training Set: 64.6%"></div>
+          <div style="width: 18.2%" class="bg-[#2563EB] h-full" title="Validation Set: 18.2%"></div>
+          <div style="width: 17.2%" class="bg-[#38BDF8] h-full" title="Test Set: 17.1%"></div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/80">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#0F294A]">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-indigo-900">1. Train</span>
-              <span class="text-[11px] font-mono font-bold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">64.6%</span>
+              <span class="text-xs font-bold text-[#0F294A]">1. Training Set</span>
+              <span class="text-[11px] font-mono font-bold text-[#0F294A] bg-white px-2 py-0.5 rounded-full border border-[#D2DFEE]">64.6%</span>
             </div>
             <div class="text-lg font-extrabold text-slate-900 mt-1.5 font-mono">1,670,872</div>
             <p class="text-[11px] text-slate-600 mt-0.5">Sep 1 &ndash; Oct 24, 2026</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-sky-50/50 border border-sky-200/80">
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#2563EB]">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-sky-900">2. Validation</span>
-              <span class="text-[11px] font-mono font-bold text-sky-700 bg-white px-2 py-0.5 rounded-full border border-sky-200">18.2%</span>
+              <span class="text-xs font-bold text-[#1D4ED8]">2. Validation Set</span>
+              <span class="text-[11px] font-mono font-bold text-[#1D4ED8] bg-white px-2 py-0.5 rounded-full border border-[#BFDBFE]">18.2%</span>
             </div>
             <div class="text-lg font-extrabold text-slate-900 mt-1.5 font-mono">471,800</div>
             <p class="text-[11px] text-slate-600 mt-0.5">Oct 25 &ndash; Nov 5, 2026</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0]">
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#0284C7]">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-800">3. Pre-Test Refit</span>
-              <span class="text-[11px] font-mono font-bold text-slate-700 bg-white px-2 py-0.5 rounded-full border border-[#E2E8F0]">82.9%</span>
-            </div>
-            <div class="text-lg font-extrabold text-slate-900 mt-1.5 font-mono">2,142,672</div>
-            <p class="text-[11px] text-slate-600 mt-0.5">Sep 1 &ndash; Nov 5, 2026</p>
-          </div>
-
-          <div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-emerald-900">4. Holdout Test</span>
-              <span class="text-[11px] font-mono font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">17.1%</span>
+              <span class="text-xs font-bold text-[#0284C7]">3. Test Set</span>
+              <span class="text-[11px] font-mono font-bold text-[#0369A1] bg-white px-2 py-0.5 rounded-full border border-[#BAE6FD]">17.1%</span>
             </div>
             <div class="text-lg font-extrabold text-slate-900 mt-1.5 font-mono">443,331</div>
             <p class="text-[11px] text-slate-600 mt-0.5">Nov 6 &ndash; Nov 19, 2026</p>
@@ -597,16 +679,24 @@
         </div>
       </div>
 
-      <!-- Holdout Benchmark Table -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3">
+      <!-- Test Set Benchmark Table with Green (Best) & Red (Worst) Metric Highlights -->
+      <div class="blue-card rounded-2xl border p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Holdout Benchmark (n = 443,331)</h2>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-base font-bold text-[#0F294A]">Test Set Benchmark (n = 443,331)</h2>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Best in Metric
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-red-50 text-red-700 border border-red-200">
+              Weakest in Metric
+            </span>
+          </div>
           <span class="text-xs font-mono text-slate-500">Threshold: 50.0%</span>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0]">
-          <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-            <thead class="bg-slate-50 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <div class="overflow-x-auto rounded-xl border border-[#D2DFEE]">
+          <table class="min-w-full divide-y divide-[#D2DFEE] text-xs sm:text-sm">
+            <thead class="bg-[#EBF1F8] text-left text-[11px] font-bold uppercase tracking-wider text-[#0F294A]">
               <tr>
                 <th class="px-3 py-2.5">Rank</th>
                 <th class="px-3 py-2.5">Model</th>
@@ -618,45 +708,65 @@
                 <th class="px-3 py-2.5">Notes</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-200 bg-white">
-              <tr class="bg-indigo-50/30">
-                <td class="px-3 py-2.5 font-mono font-bold text-indigo-600">#1</td>
-                <td class="px-3 py-2.5 font-bold text-slate-900">Neural Network (MLP)</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-emerald-700">0.2104</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-indigo-600">0.7130</td>
-                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.5718</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">70.0%</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">72.6%</td>
+            <tbody class="divide-y divide-[#D2DFEE] bg-white">
+              <tr class="bg-[#EFF6FF]/60">
+                <td class="px-3 py-2.5 font-mono font-bold text-[#1D4ED8]">#1</td>
+                <td class="px-3 py-2.5 font-bold text-[#0F294A]">Neural Network (MLP)</td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">0.2104</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">0.7130</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">0.5718</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">70.0%</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">72.6%</td>
                 <td class="px-3 py-2.5 text-xs text-slate-600">Top AUC &amp; probability calibration</td>
               </tr>
               <tr>
-                <td class="px-3 py-2.5 font-mono font-bold text-slate-700">#2</td>
+                <td class="px-3 py-2.5 font-mono font-bold text-[#0284C7]">#2</td>
                 <td class="px-3 py-2.5 font-bold text-slate-900">CatBoost Classifier</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-emerald-700">0.2105</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-slate-800">0.7118</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.2105</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-[#0284C7]">0.7118</td>
                 <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.5730</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">70.7%</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">69.4%</td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">70.7%</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">69.4%</span>
+                </td>
                 <td class="px-3 py-2.5 text-xs text-slate-600">Highest precision; 29-tree ensemble</td>
               </tr>
               <tr>
-                <td class="px-3 py-2.5 font-mono font-bold text-slate-700">#3</td>
+                <td class="px-3 py-2.5 font-mono font-bold text-[#4338CA]">#3</td>
                 <td class="px-3 py-2.5 font-bold text-slate-900">Logistic Regression</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-slate-800">0.2116</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-slate-800">0.7042</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.2116</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-[#4338CA]">0.7042</td>
                 <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.5764</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">70.6%</td>
-                <td class="px-3 py-2.5 font-mono font-semibold">70.9%</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">70.6%</td>
+                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">70.9%</td>
                 <td class="px-3 py-2.5 text-xs text-slate-600">Linear baseline (Fourier &amp; lags)</td>
               </tr>
-              <tr class="bg-amber-50/30">
-                <td class="px-3 py-2.5 font-mono font-bold text-amber-700">#4</td>
+              <tr>
+                <td class="px-3 py-2.5 font-mono font-bold text-[#0891B2]">#4</td>
                 <td class="px-3 py-2.5 font-bold text-slate-900">Random Forest</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-rose-600">0.2189</td>
-                <td class="px-3 py-2.5 font-mono font-bold text-amber-700">0.6985</td>
-                <td class="px-3 py-2.5 font-mono font-semibold text-slate-800">0.5912</td>
-                <td class="px-3 py-2.5 font-mono font-semibold text-amber-800">63.8%</td>
-                <td class="px-3 py-2.5 font-mono font-semibold text-amber-800">91.4%</td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">0.2189</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">0.6985</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">0.5912</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">63.8%</span>
+                </td>
+                <td class="px-3 py-2.5 font-mono">
+                  <span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">91.4%</span>
+                </td>
                 <td class="px-3 py-2.5 text-xs text-slate-600">Positive recall bias</td>
               </tr>
             </tbody>
@@ -664,23 +774,28 @@
         </div>
       </div>
 
-      <!-- Interactive 2x2 Confusion Matrices -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
+      <!-- Interactive 2x2 Confusion Matrices (Multi-Shade Blue Scale) -->
+      <div class="blue-card rounded-2xl border p-4 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#D2DFEE]/80 pb-3">
           <div>
-            <h2 class="text-base font-bold text-slate-900">Holdout Confusion Matrices</h2>
-            <p class="text-xs text-slate-500">Actual: <strong>179,549</strong> Occupied (0) &middot; <strong>263,782</strong> Free &ge;1 (1)</p>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 class="text-base font-bold text-[#0F294A]">Test Set Confusion Matrices</h2>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold brand-soft-badge border">Blue Intensity Scale</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Actual: <strong class="text-[#0F294A] font-mono">179,549</strong> Occupied (0) &middot; <strong class="text-[#1D4ED8] font-mono">263,782</strong> Free &ge;1 (1)
+            </p>
           </div>
 
-          <div class="bg-slate-50 border border-[#E2E8F0] rounded-xl px-3 py-2 sm:min-w-[270px]">
+          <div class="bg-[#F3F6FA] border border-[#D2DFEE] rounded-xl px-3 py-2 sm:min-w-[270px]">
             <div class="flex items-center justify-between mb-1">
               <label for="cutoffSlider" class="text-xs font-bold text-slate-700">Threshold</label>
               <div class="flex items-center gap-2">
-                <span id="cutoffDisplay" class="font-mono text-xs font-extrabold text-indigo-600">50%</span>
-                <button type="button" onclick="resetCutoff()" class="text-[11px] font-semibold text-slate-500 hover:text-indigo-600 underline">Reset</button>
+                <span id="cutoffDisplay" class="font-mono text-xs font-extrabold text-[#1D4ED8]">50%</span>
+                <button type="button" onclick="resetCutoff()" class="text-[11px] font-semibold text-[#0284C7] hover:text-[#0F294A] underline">Reset</button>
               </div>
             </div>
-            <input type="range" id="cutoffSlider" min="20" max="80" step="1" value="50" oninput="renderConfusionMatrices()" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <input type="range" id="cutoffSlider" min="20" max="80" step="1" value="50" oninput="renderConfusionMatrices()" class="w-full h-1.5 bg-[#D2DFEE] rounded-lg cursor-pointer" />
             <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-0.5">
               <span>20%</span>
               <span>50%</span>
@@ -694,11 +809,11 @@
 
       <!-- Two Chart.js Visualizations -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4">
+        <div class="blue-card rounded-2xl border p-4">
           <div class="flex items-center justify-between mb-2.5">
-            <h3 class="text-sm font-bold text-slate-900">CatBoost Train vs. Val LogLoss</h3>
-            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Best Iter: 29
+            <h3 class="text-sm font-bold text-[#0F294A]">CatBoost Training vs. Validation LogLoss</h3>
+            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Best Iter: 29 (0.5782)
             </span>
           </div>
           <div class="relative h-56 w-full">
@@ -706,10 +821,10 @@
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4">
+        <div class="blue-card rounded-2xl border p-4">
           <div class="flex items-center justify-between mb-2.5">
-            <h3 class="text-sm font-bold text-slate-900">Multi-Model ROC Curves</h3>
-            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <h3 class="text-sm font-bold text-[#0F294A]">Multi-Model ROC Curves (Test Set)</h3>
+            <span class="px-2 py-0.5 rounded-md text-xs font-mono font-bold brand-soft-badge border">
               Top AUC: 0.7130
             </span>
           </div>
@@ -720,13 +835,13 @@
       </div>
 
       <!-- Model Specifications -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3">
-        <h3 class="text-sm font-bold text-slate-900">Model Specifications</h3>
+      <div class="blue-card rounded-2xl border p-4 space-y-3">
+        <h3 class="text-sm font-bold text-[#0F294A]">Model Specifications</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-l-4 border-l-[#1D4ED8] space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-indigo-700">MLP Neural Net</span>
-              <span class="text-[10px] font-mono bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">sklearn</span>
+              <span class="text-xs font-bold text-[#1D4ED8]">MLP Neural Net</span>
+              <span class="text-[10px] font-mono bg-white text-[#1D4ED8] border border-[#BFDBFE] px-1.5 py-0.5 rounded">sklearn</span>
             </div>
             <ul class="text-[11px] text-slate-600 space-y-0.5 font-mono">
               <li>layers=(64, 32, 16)</li>
@@ -735,10 +850,10 @@
             </ul>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-l-4 border-l-[#0284C7] space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-emerald-700">CatBoost</span>
-              <span class="text-[10px] font-mono bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">.cbm</span>
+              <span class="text-xs font-bold text-[#0284C7]">CatBoost</span>
+              <span class="text-[10px] font-mono bg-white text-[#0369A1] border border-[#BAE6FD] px-1.5 py-0.5 rounded">.cbm</span>
             </div>
             <ul class="text-[11px] text-slate-600 space-y-0.5 font-mono">
               <li>depth=8 &middot; l2_reg=3</li>
@@ -747,10 +862,10 @@
             </ul>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-l-4 border-l-[#4338CA] space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-sky-700">Logistic Regression</span>
-              <span class="text-[10px] font-mono bg-sky-100 text-sky-800 px-1.5 py-0.5 rounded">L2</span>
+              <span class="text-xs font-bold text-[#4338CA]">Logistic Regression</span>
+              <span class="text-[10px] font-mono bg-white text-[#4338CA] border border-[#C7D2FE] px-1.5 py-0.5 rounded">L2</span>
             </div>
             <ul class="text-[11px] text-slate-600 space-y-0.5 font-mono">
               <li>penalty='l2' &middot; C=4.0</li>
@@ -759,10 +874,10 @@
             </ul>
           </div>
 
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0] space-y-1.5">
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-l-4 border-l-[#0891B2] space-y-1.5">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-amber-700">Random Forest</span>
-              <span class="text-[10px] font-mono bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Bagged</span>
+              <span class="text-xs font-bold text-[#0891B2]">Random Forest</span>
+              <span class="text-[10px] font-mono bg-white text-[#0E7490] border border-[#A5F3FC] px-1.5 py-0.5 rounded">Bagged</span>
             </div>
             <ul class="text-[11px] text-slate-600 space-y-0.5 font-mono">
               <li>n_estimators=200</li>
@@ -775,85 +890,188 @@
     </section>
 
     <!-- =================================================================== -->
-    <!-- PAGE 3: RAW DATA                                                    -->
+    <!-- PAGE 3: RAW DATA & API CONNECTIONS (WITH GREEN/RED STATUS NUMBERS)  -->
     <!-- =================================================================== -->
     <section id="page-rawdata" class="tab-panel hidden space-y-4">
 
       <!-- 5-Step ETL Funnel -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3">
+      <div class="blue-card rounded-2xl border p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">ETL Pipeline Summary</h2>
-          <button
-            type="button"
-            onclick="openFileConnectorModal()"
-            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs"
-          >
-            <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
-            <span>Connect Data</span>
-          </button>
+          <div>
+            <h2 class="text-base font-bold text-[#0F294A]">ETL Pipeline &amp; Station Count Audit</h2>
+            <p id="stationAuditSummaryLine" class="text-xs text-slate-500 mt-0.5">
+              Run the Python inference bridge to populate exact station counts across both Cologne datasets.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] font-mono">
+            <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">Valid / Active</span>
+            <span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-bold">Filtered / Busy</span>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-          <div class="p-3 rounded-xl bg-slate-50 border border-[#E2E8F0]">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">1. National Feed</span>
-            <div id="funnelStep1Count" class="text-base font-extrabold font-mono text-slate-900 mt-1">9.84M+</div>
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#0F294A]">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#0F294A]">1. National Feed</span>
+            <div id="funnelStep1Count" class="text-base font-extrabold font-mono text-[#0F294A] mt-1">9.84M+</div>
             <p class="text-[11px] text-slate-500 mt-0.5 truncate">chargemyride-belegung-*.csv</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-indigo-50/50 border border-indigo-200/80">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">2. Cologne Clip</span>
-            <div id="funnelStep2Count" class="text-base font-extrabold font-mono text-indigo-700 mt-1">315,619</div>
-            <p id="funnelStep2Sub" class="text-[11px] text-slate-600 mt-0.5 truncate">Cologne spatial filter</p>
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#1D4ED8]">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#1D4ED8]">2. Cologne CSV</span>
+            <div id="funnelStep2Count" class="text-base font-extrabold font-mono text-[#1D4ED8] mt-1">315,619</div>
+            <p id="funnelStep2Sub" class="text-[11px] text-slate-600 mt-0.5 truncate">Cologne spatial/city filter</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">3. 30-Min Grid</span>
-            <div id="funnelStep3Count" class="text-base font-extrabold font-mono text-emerald-700 mt-1">2,586,003</div>
-            <p class="text-[11px] text-slate-600 mt-0.5 truncate">cologne_30min.xlsx</p>
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#0284C7]">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#0284C7]">3. 30-Min Grid</span>
+            <div id="funnelStep3Count" class="text-base font-extrabold font-mono text-[#0284C7] mt-1">2,586,003</div>
+            <p id="funnelStep3Sub" class="text-[11px] text-slate-600 mt-0.5 truncate">cologne_30min.xlsx</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-sky-50/50 border border-sky-200/80">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-sky-700">4. Spatial Matrix</span>
-            <div id="funnelStep4Count" class="text-base font-extrabold font-mono text-sky-700 mt-1">16 &times; 16</div>
-            <p class="text-[11px] text-slate-600 mt-0.5 truncate"><code class="font-mono">nearest_station_m</code></p>
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-emerald-600">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">4. Merged Stations</span>
+            <div id="funnelStep4Count" class="text-base font-extrabold font-mono text-emerald-700 mt-1">16</div>
+            <p id="funnelStep4Sub" class="text-[11px] text-slate-600 mt-0.5 truncate">Active map &amp; ranker pool</p>
           </div>
 
-          <div class="p-3 rounded-xl bg-amber-50/50 border border-amber-200/80">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-amber-700">5. Weather Join</span>
-            <div class="text-base font-extrabold font-mono text-amber-700 mt-1">0 Nulls</div>
-            <p class="text-[11px] text-slate-600 mt-0.5 truncate"><code class="font-mono">temp_c</code> &amp; <code class="font-mono">rain_mm</code></p>
+          <div class="p-3 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] border-t-2 border-t-[#0891B2]">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-[#0891B2]">5. Day Profiles</span>
+            <div class="text-base font-extrabold font-mono text-[#0891B2] mt-1">7 &times; 48</div>
+            <p class="text-[11px] text-slate-600 mt-0.5 truncate">Mon&ndash;Sun &times; 30-min slots</p>
           </div>
         </div>
       </div>
 
-      <!-- Dataset Explorer Card -->
-      <div class="bg-white rounded-2xl border border-[#E2E8F0] shadow-xs p-4 space-y-3">
+      <!-- External & Live API Connections -->
+      <div class="blue-card rounded-2xl border p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-bold text-slate-900">Dataset Explorer</h2>
-          <button type="button" onclick="exportActiveTableCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition">
-            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <div>
+            <h2 class="text-base font-bold text-[#0F294A]">External &amp; Live API Connections</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Client-side REST endpoints and local inference bridges feeding real-time context into the dashboard.
+            </p>
+          </div>
+          <span id="openMeteoApiStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold sky-soft-badge border">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#0284C7]"></span>
+            <span>Open-Meteo: Checking...</span>
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <!-- API 1: Open-Meteo -->
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] flex flex-col justify-between space-y-2">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-bold text-[#0284C7] flex items-center gap-1.5">
+                  <i data-lucide="cloud-sun" class="w-3.5 h-3.5 text-[#0284C7]"></i>
+                  Open-Meteo API
+                </span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">REST &middot; Live</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Fetches live 7-day hourly <code class="font-mono text-[10px] bg-white px-1 rounded border border-[#D2DFEE]">temperature_2m</code> (&deg;C) and <code class="font-mono text-[10px] bg-white px-1 rounded border border-[#D2DFEE]">precipitation</code> (mm) in <code class="font-mono text-[10px]">Europe/Berlin</code> time for the pinned coordinates.
+              </p>
+            </div>
+            <div class="pt-1.5 border-t border-[#D2DFEE] text-[10px] font-mono text-slate-500 truncate" title="https://api.open-meteo.com/v1/forecast">
+              api.open-meteo.com/v1/forecast
+            </div>
+          </div>
+
+          <!-- API 2: OpenStreetMap Nominatim -->
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] flex flex-col justify-between space-y-2">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-bold text-[#1D4ED8] flex items-center gap-1.5">
+                  <i data-lucide="search" class="w-3.5 h-3.5 text-[#1D4ED8]"></i>
+                  OSM Nominatim API
+                </span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold brand-soft-badge border">REST &middot; Search</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Forward-geocodes custom street addresses and landmarks typed in the search bar, bounded to Cologne (<code class="font-mono text-[10px]">50.83&deg;&ndash;51.085&deg;N</code>).
+              </p>
+            </div>
+            <div class="pt-1.5 border-t border-[#D2DFEE] text-[10px] font-mono text-slate-500 truncate" title="https://nominatim.openstreetmap.org/search">
+              nominatim.openstreetmap.org/search
+            </div>
+          </div>
+
+          <!-- API 3: CARTO Basemap Tiles -->
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] flex flex-col justify-between space-y-2">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-bold text-[#4338CA] flex items-center gap-1.5">
+                  <i data-lucide="map" class="w-3.5 h-3.5 text-[#4338CA]"></i>
+                  CARTO Voyager Tiles
+                </span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#EEF2FF] text-[#4338CA] border border-[#C7D2FE]">XYZ &middot; Keyed</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Streams vector-styled raster map tiles (<code class="font-mono text-[10px] bg-white px-1 rounded border border-[#D2DFEE]">{z}/{x}/{y}{r}.png</code>) with OpenStreetMap attribution into Leaflet.
+              </p>
+            </div>
+            <div class="pt-1.5 border-t border-[#D2DFEE] text-[10px] font-mono text-slate-500 truncate" title="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png">
+              basemaps.cartocdn.com/rastertiles/voyager
+            </div>
+          </div>
+
+          <!-- API 4: Browser GPS & Python Model Bridge -->
+          <div class="p-3.5 rounded-xl bg-[#F3F6FA] border border-[#D2DFEE] flex flex-col justify-between space-y-2">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-xs font-bold text-[#0891B2] flex items-center gap-1.5">
+                  <i data-lucide="cpu" class="w-3.5 h-3.5 text-[#0891B2]"></i>
+                  GPS &amp; Model Bridge
+                </span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#ECFEFF] text-[#0E7490] border border-[#A5F3FC]">Local &middot; JS/W3C</span>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed">
+                Uses W3C <code class="font-mono text-[10px] bg-white px-1 rounded border border-[#D2DFEE]">navigator.geolocation</code> for GPS centering and loads precomputed ML curves from <code class="font-mono text-[10px]">cologne_stations_data.js</code>.
+              </p>
+            </div>
+            <div class="pt-1.5 border-t border-[#D2DFEE] text-[10px] font-mono text-slate-500 truncate">
+              window.__PRELOADED_COLOGNE_DATA__
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dataset Explorer Card with Green & Red Numeric/Status Badges -->
+      <div class="blue-card rounded-2xl border p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h2 class="text-base font-bold text-[#0F294A]">Dataset Explorer</h2>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Free / Active / In-Panel
+            </span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-50 text-red-700 border border-red-200">
+              Occupied / Out-of-Service
+            </span>
+          </div>
+          <button type="button" onclick="exportActiveTableCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold brand-bg shadow-xs transition">
+            <i data-lucide="download" class="w-3.5 h-3.5 text-white"></i>
             <span>Download CSV</span>
           </button>
         </div>
 
         <!-- 4 Switchable Dataset Tabs -->
-        <div class="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2.5">
-          <button id="ds-tab-raw_national_feed" onclick="switchDatasetTab('raw_national_feed')" class="ds-tab px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs transition">
+        <div class="flex flex-wrap gap-1.5 border-b border-[#D2DFEE] pb-2.5">
+          <button id="ds-tab-raw_national_feed" onclick="switchDatasetTab('raw_national_feed')" class="ds-tab px-3 py-1.5 rounded-lg text-xs font-bold brand-bg shadow-xs transition">
             1. raw_national_feed
           </button>
-          <button id="ds-tab-df_cologne" onclick="switchDatasetTab('df_cologne')" class="ds-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          <button id="ds-tab-df_cologne" onclick="switchDatasetTab('df_cologne')" class="ds-tab px-3 py-1.5 rounded-lg text-xs ds-tab-inactive transition">
             2. df_cologne
           </button>
-          <button id="ds-tab-df_30min" onclick="switchDatasetTab('df_30min')" class="ds-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          <button id="ds-tab-df_30min" onclick="switchDatasetTab('df_30min')" class="ds-tab px-3 py-1.5 rounded-lg text-xs ds-tab-inactive transition">
             3. df_30min
           </button>
-          <button id="ds-tab-station_details" onclick="switchDatasetTab('station_details')" class="ds-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+          <button id="ds-tab-station_details" onclick="switchDatasetTab('station_details')" class="ds-tab px-3 py-1.5 rounded-lg text-xs ds-tab-inactive transition">
             4. station_details
           </button>
         </div>
 
         <!-- Search & Filters -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-[#E2E8F0]">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[#F3F6FA] p-2.5 rounded-xl border border-[#D2DFEE]">
           <div class="flex flex-wrap items-center gap-2 flex-1">
             <div class="relative flex-1 min-w-[180px] max-w-xs">
               <input
@@ -861,14 +1079,14 @@
                 id="rawSearchInput"
                 placeholder="Search records..."
                 oninput="renderDataTable()"
-                class="w-full pl-7 pr-2.5 py-1 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                class="w-full pl-7 pr-2.5 py-1 text-xs bg-white border border-[#BFD3EA] rounded-lg brand-input"
               />
-              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2 top-1.5"></i>
+              <i data-lucide="search" class="w-3.5 h-3.5 text-[#0284C7] absolute left-2 top-1.5"></i>
             </div>
 
             <div id="availFilterWrapper" class="hidden flex items-center gap-1.5">
               <label for="availFilter" class="text-xs font-semibold text-slate-600">Status:</label>
-              <select id="availFilter" onchange="renderDataTable()" class="px-2 py-1 text-xs font-semibold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <select id="availFilter" onchange="renderDataTable()" class="px-2 py-1 text-xs font-semibold bg-white border border-[#BFD3EA] rounded-lg brand-input">
                 <option value="all">All</option>
                 <option value="1">1 = Available</option>
                 <option value="0">0 = Occupied</option>
@@ -876,16 +1094,16 @@
             </div>
           </div>
 
-          <div id="tableRowCountLabel" class="text-xs font-mono text-slate-500">
+          <div id="tableRowCountLabel" class="text-xs font-mono font-semibold text-[#1D4ED8]">
             0 rows
           </div>
         </div>
 
         <!-- Responsive Data Table -->
-        <div class="overflow-x-auto rounded-xl border border-[#E2E8F0] max-h-[500px] overflow-y-auto">
-          <table class="min-w-full divide-y divide-slate-200 text-xs">
-            <thead id="dataTableHead" class="bg-slate-50 text-left font-bold uppercase tracking-wider text-slate-600 sticky top-0"></thead>
-            <tbody id="dataTableBody" class="divide-y divide-slate-200 bg-white font-mono"></tbody>
+        <div class="overflow-x-auto rounded-xl border border-[#D2DFEE] max-h-[500px] overflow-y-auto">
+          <table class="min-w-full divide-y divide-[#D2DFEE] text-xs">
+            <thead id="dataTableHead" class="bg-[#EBF1F8] text-left font-bold uppercase tracking-wider text-[#0F294A] sticky top-0"></thead>
+            <tbody id="dataTableBody" class="divide-y divide-[#D2DFEE] bg-white font-mono"></tbody>
           </table>
         </div>
       </div>
@@ -894,8 +1112,8 @@
   </main>
 
   <!-- Subtle Notification Toast -->
-  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg border border-slate-700">
-    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#0F294A] text-white text-xs font-semibold shadow-lg border border-[#38BDF8]/30">
+    <span class="w-2 h-2 rounded-full bg-[#38BDF8]"></span>
     <span id="toastText">Status updated</span>
   </div>
 
@@ -904,12 +1122,35 @@
   <!-- ===================================================================== -->
   <script>
     // -------------------------------------------------------------------------
-    // 1. DEFAULT FALLBACK STATIONS (Replaced automatically when files connect)
+    // 1. MULTI-SHADE BLUE PALETTE + AVAILABILITY STATUS TOKENS
     // -------------------------------------------------------------------------
+    const COCKPIT_PALETTE = {
+      midnight: "#0F294A",
+      royal: "#1D4ED8",
+      cerulean: "#0284C7",
+      indigo: "#4338CA",
+      cyan: "#0891B2",
+      highFill: "#16A34A", // Green (>=65%)
+      modFill: "#D97706",  // Orange (40-64%)
+      lowFill: "#DC2626",  // Red (<40%)
+      focusStroke: "#0F294A"
+    };
+
+    // -------------------------------------------------------------------------
+    // 2. STARTING COORDINATES, LANDMARKS & STATIONS
+    // -------------------------------------------------------------------------
+    const DEFAULT_PIN = {
+      name: "Pinned (50.9331, 6.9880)",
+      district: "Deutz / Köln Messe",
+      lat: 50.9331,
+      lon: 6.9880
+    };
+
     const COLOGNE_LANDMARKS = [
+      DEFAULT_PIN,
+      { name: "Deutz / Lanxess Arena", district: "Deutz", lat: 50.9385, lon: 6.9828 },
       { name: "Cologne Cathedral (Dom / Hauptbahnhof)", district: "Altstadt-Nord", lat: 50.9413, lon: 6.9583 },
       { name: "Ehrenfeld (Venloer Straße)", district: "Ehrenfeld", lat: 50.9489, lon: 6.9178 },
-      { name: "Deutz / Lanxess Arena", district: "Deutz", lat: 50.9385, lon: 6.9828 },
       { name: "Belgisches Viertel (Aachener Str.)", district: "Neustadt-Nord", lat: 50.9369, lon: 6.9351 },
       { name: "Südstadt (Chlodwigplatz)", district: "Altstadt-Süd", lat: 50.9214, lon: 6.9597 },
       { name: "Nippes (Neusser Str.)", district: "Nippes", lat: 50.9648, lon: 6.9519 },
@@ -919,42 +1160,51 @@
       { name: "Mediapark", district: "Neustadt-Nord", lat: 50.9486, lon: 6.9439 }
     ];
 
+    const DAY_NAMES_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    const DAY_NAMES_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
     let STATIONS = [
-      { id: "1011385", name: "Breslauer Platz / Hbf Nord", district: "Altstadt-Nord", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 50, plugs: 4, lat: 50.9438, lon: 6.9589, bias: -0.22, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1011402", name: "Heumarkt / Deutzer Brücke", district: "Altstadt-Nord", operator: "TankE Network", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9361, lon: 6.9612, bias: -0.05, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1011519", name: "Rheinauhafen Kranhaus Süd", district: "Altstadt-Süd", operator: "EnBW HyperNetz", connector: "CCS", kw: 150, plugs: 4, lat: 50.9268, lon: 6.9644, bias: 0.24, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1011640", name: "Chlodwigplatz / Ubierring", district: "Altstadt-Süd", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9219, lon: 6.9615, bias: 0.08, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1011788", name: "Friesenplatz / Hohenzollernring", district: "Neustadt-Nord", operator: "Allego", connector: "CCS / Type 2", kw: 75, plugs: 2, lat: 50.9403, lon: 6.9398, bias: -0.18, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1011904", name: "Mediapark Zentralgarage", district: "Neustadt-Nord", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 150, plugs: 6, lat: 50.9482, lon: 6.9445, bias: 0.36, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012055", name: "Aachener Weiher / Universitätsstr.", district: "Neustadt-Süd", operator: "Mer Germany", connector: "CCS", kw: 50, plugs: 2, lat: 50.9347, lon: 6.9296, bias: 0.14, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012190", name: "Venloer Straße / Gürtel", district: "Ehrenfeld", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9495, lon: 6.9164, bias: -0.14, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012312", name: "Heliosstraße / Ehrenfeld Hub", district: "Ehrenfeld", operator: "EnBW HyperNetz", connector: "CCS", kw: 300, plugs: 6, lat: 50.9471, lon: 6.9132, bias: 0.38, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012478", name: "Deutz Bahnhof / Ottoplatz", district: "Deutz", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 50, plugs: 4, lat: 50.9404, lon: 6.9754, bias: 0.19, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012601", name: "Lanxess Arena / Gummersbacher Str.", district: "Deutz", operator: "Ionity / TankE", connector: "CCS", kw: 350, plugs: 6, lat: 50.9378, lon: 6.9852, bias: 0.34, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012745", name: "Neusser Straße / Wilhelmplatz", district: "Nippes", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9642, lon: 6.9531, bias: 0.12, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1012890", name: "Dürener Straße / Lindenthal", district: "Lindenthal", operator: "TankE Network", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9276, lon: 6.9128, bias: 0.05, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1013012", name: "Wiener Platz / Clevischer Ring", district: "Mülheim", operator: "Allego", connector: "CCS / Type 2", kw: 150, plugs: 4, lat: 50.9624, lon: 7.0048, bias: 0.28, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1013188", name: "Luxemburger Straße / Sülz", district: "Sülz", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9165, lon: 6.9284, bias: 0.16, latestAvailable: null, hourlyProfile: null, modelProfiles: null },
-      { id: "1013340", name: "Zoobrücke / Rheinpark Nord", district: "Deutz", operator: "EnBW HyperNetz", connector: "CCS", kw: 150, plugs: 4, lat: 50.9536, lon: 6.9792, bias: 0.31, latestAvailable: null, hourlyProfile: null, modelProfiles: null }
+      { id: "1012601", name: "Lanxess Arena / Gummersbacher Str.", district: "Deutz", operator: "Ionity / TankE", connector: "CCS", kw: 350, plugs: 6, lat: 50.9378, lon: 6.9852, bias: 0.34, latestAvailable: 4, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012478", name: "Deutz Bahnhof / Ottoplatz", district: "Deutz", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 50, plugs: 4, lat: 50.9404, lon: 6.9754, bias: 0.19, latestAvailable: 2, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1013340", name: "Zoobrücke / Rheinpark Nord", district: "Deutz", operator: "EnBW HyperNetz", connector: "CCS", kw: 150, plugs: 4, lat: 50.9536, lon: 6.9792, bias: 0.31, latestAvailable: 3, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011385", name: "Breslauer Platz / Hbf Nord", district: "Altstadt-Nord", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 50, plugs: 4, lat: 50.9438, lon: 6.9589, bias: -0.22, latestAvailable: 0, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011402", name: "Heumarkt / Deutzer Brücke", district: "Altstadt-Nord", operator: "TankE Network", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9361, lon: 6.9612, bias: -0.05, latestAvailable: 1, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011519", name: "Rheinauhafen Kranhaus Süd", district: "Altstadt-Süd", operator: "EnBW HyperNetz", connector: "CCS", kw: 150, plugs: 4, lat: 50.9268, lon: 6.9644, bias: 0.24, latestAvailable: 3, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011640", name: "Chlodwigplatz / Ubierring", district: "Altstadt-Süd", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9219, lon: 6.9615, bias: 0.08, latestAvailable: 1, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011788", name: "Friesenplatz / Hohenzollernring", district: "Neustadt-Nord", operator: "Allego", connector: "CCS / Type 2", kw: 75, plugs: 2, lat: 50.9403, lon: 6.9398, bias: -0.18, latestAvailable: 0, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1011904", name: "Mediapark Zentralgarage", district: "Neustadt-Nord", operator: "RheinEnergie / TankE", connector: "CCS / Type 2", kw: 150, plugs: 6, lat: 50.9482, lon: 6.9445, bias: 0.36, latestAvailable: 5, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012055", name: "Aachener Weiher / Universitätsstr.", district: "Neustadt-Süd", operator: "Mer Germany", connector: "CCS", kw: 50, plugs: 2, lat: 50.9347, lon: 6.9296, bias: 0.14, latestAvailable: 1, inColognePanel: false, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012190", name: "Venloer Straße / Gürtel", district: "Ehrenfeld", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9495, lon: 6.9164, bias: -0.14, latestAvailable: 0, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012312", name: "Heliosstraße / Ehrenfeld Hub", district: "Ehrenfeld", operator: "EnBW HyperNetz", connector: "CCS", kw: 300, plugs: 6, lat: 50.9471, lon: 6.9132, bias: 0.38, latestAvailable: 4, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012745", name: "Neusser Straße / Wilhelmplatz", district: "Nippes", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 4, lat: 50.9642, lon: 6.9531, bias: 0.12, latestAvailable: 2, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1012890", name: "Dürener Straße / Lindenthal", district: "Lindenthal", operator: "TankE Network", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9276, lon: 6.9128, bias: 0.05, latestAvailable: 1, inColognePanel: false, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1013012", name: "Wiener Platz / Clevischer Ring", district: "Mülheim", operator: "Allego", connector: "CCS / Type 2", kw: 150, plugs: 4, lat: 50.9624, lon: 7.0048, bias: 0.28, latestAvailable: 2, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null },
+      { id: "1013188", name: "Luxemburger Straße / Sülz", district: "Sülz", operator: "RheinEnergie / TankE", connector: "Type 2", kw: 22, plugs: 2, lat: 50.9165, lon: 6.9284, bias: 0.16, latestAvailable: 2, inColognePanel: true, dayProfiles: null, hourlyProfile: null, modelProfiles: null }
     ];
 
     // -------------------------------------------------------------------------
-    // 2. APPLICATION STATE (Initial Radius = 1.0 km)
+    // 3. APPLICATION STATE & LIVE OPEN-METEO WEATHER CACHE
     // -------------------------------------------------------------------------
     let originLocation = {
-      name: "Cologne Cathedral (Dom / Hauptbahnhof)",
-      lat: 50.9413,
-      lon: 6.9583
+      name: DEFAULT_PIN.name,
+      lat: DEFAULT_PIN.lat,
+      lon: DEFAULT_PIN.lon
     };
     let searchRadiusKm = 1.0;
-    let arrivalDay = "today";
+    let arrivalDayOffset = 0;
     let activeModels = ["mlp", "catboost"];
     let selectedConnectorFilter = "all";
     let selectedPowerFilter = "all";
     let focusedStationId = null;
     let recommendedStationObj = null;
     let stationListLimit = 80;
-    let isConnectedToRealFiles = false;
+
+    let liveWeatherCache = {
+      loaded: false,
+      lat: null,
+      lon: null,
+      hourlyMap: {}
+    };
 
     let mapInstance = null;
     let originMarker = null;
@@ -967,251 +1217,8 @@
     let evalChartsRendered = false;
 
     // -------------------------------------------------------------------------
-    // 3. LOCAL FILE CONNECTOR (CSV + XLSX PARSER & PAYLOAD INGESTION)
+    // 4. PRELOADED PAYLOAD INGESTION (FROM cologne_stations_data.js)
     // -------------------------------------------------------------------------
-    function openFileConnectorModal() {
-      const m = document.getElementById("fileConnectorModal");
-      m.classList.remove("hidden");
-      m.classList.add("flex");
-      if (typeof lucide !== "undefined") lucide.createIcons();
-    }
-
-    function closeFileConnectorModal() {
-      const m = document.getElementById("fileConnectorModal");
-      m.classList.add("hidden");
-      m.classList.remove("flex");
-    }
-
-    function cleanStationId(val) {
-      return String(val ?? "").trim().replace(/\.0$/, "");
-    }
-
-    function detectColumn(headers, candidates) {
-      const map = {};
-      headers.forEach((h) => {
-        map[String(h).toLowerCase().trim()] = h;
-      });
-      for (const c of candidates) {
-        if (map[c.toLowerCase()] !== undefined) return map[c.toLowerCase()];
-      }
-      return null;
-    }
-
-    function parseCsvFile(file) {
-      return new Promise((resolve, reject) => {
-        Papa.parse(file, {
-          header: true,
-          skipEmptyLines: true,
-          complete: (res) => resolve(res.data || []),
-          error: (err) => reject(err)
-        });
-      });
-    }
-
-    async function parseXlsxFile(file) {
-      if (file.name.toLowerCase().endsWith(".csv")) {
-        return parseCsvFile(file);
-      }
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: "array" });
-      const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-      return XLSX.utils.sheet_to_json(firstSheet, { defval: null });
-    }
-
-    async function processSelectedLocalFiles() {
-      const csvFile = document.getElementById("csvFileInput").files[0];
-      const xlsxFile = document.getElementById("xlsxFileInput").files[0];
-
-      if (!csvFile && !xlsxFile) {
-        showToast("Select at least one .csv or .xlsx file");
-        return;
-      }
-
-      const progressBox = document.getElementById("connectorProgressBox");
-      const btn = document.getElementById("processFilesBtn");
-      progressBox.classList.remove("hidden");
-      progressBox.textContent = "Parsing files...";
-      btn.disabled = true;
-
-      try {
-        const [csvRows, xlsxRows] = await Promise.all([
-          csvFile ? parseCsvFile(csvFile) : Promise.resolve([]),
-          xlsxFile ? parseXlsxFile(xlsxFile) : Promise.resolve([])
-        ]);
-
-        const payload = buildUnifiedStationPayload(csvRows, xlsxRows);
-        applyConnectedPayload(payload);
-        closeFileConnectorModal();
-        showToast(`Loaded ${payload.stations.length} stations`);
-      } catch (err) {
-        console.error(err);
-        progressBox.textContent = `Parse error: ${err.message}. Run connect_cologne_data.py for large Excel files.`;
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    function buildUnifiedStationPayload(csvRows, xlsxRows) {
-      const csvHeaders = csvRows.length ? Object.keys(csvRows[0]) : [];
-      const xHeaders = xlsxRows.length ? Object.keys(xlsxRows[0]) : [];
-
-      const cIdCol = detectColumn(csvHeaders, ["station_id", "id", "evse_id", "pool_id", "standort_id"]);
-      const xIdCol = detectColumn(xHeaders, ["station_id", "id", "evse_id", "pool_id", "standort_id"]);
-
-      const cLatCol = detectColumn(csvHeaders, ["lat", "latitude", "breitengrad", "y"]);
-      const cLonCol = detectColumn(csvHeaders, ["lon", "lng", "longitude", "laengengrad", "x"]);
-      const cCityCol = detectColumn(csvHeaders, ["city", "ort", "stadt", "municipality"]);
-      const cNameCol = detectColumn(csvHeaders, ["name", "station_name", "address", "strasse", "street", "title"]);
-      const cDistCol = detectColumn(csvHeaders, ["district", "stadtteil", "bezirk", "suburb"]);
-      const cOpCol = detectColumn(csvHeaders, ["operator", "betreiber", "provider", "cpo"]);
-      const cConnCol = detectColumn(csvHeaders, ["connector", "connectors", "plug_type", "plug_types", "connector_type", "stecker", "socket_type"]);
-      const cKwCol = detectColumn(csvHeaders, ["max_kw", "kw", "power_kw", "power", "max_power", "leistung"]);
-      const cPlugsCol = detectColumn(csvHeaders, ["total_plugs", "total", "anzahl_ladepunkte", "ladepunkte", "capacity"]);
-      const cAvailCol = detectColumn(csvHeaders, ["available_plugs", "available", "frei", "verfuegbar"]);
-
-      const xLatCol = detectColumn(xHeaders, ["lat", "latitude", "breitengrad"]);
-      const xLonCol = detectColumn(xHeaders, ["lon", "lng", "longitude", "laengengrad"]);
-      const xNameCol = detectColumn(xHeaders, ["name", "station_name", "address"]);
-      const xDistCol = detectColumn(xHeaders, ["district", "stadtteil"]);
-      const xOpCol = detectColumn(xHeaders, ["operator", "betreiber"]);
-      const xConnCol = detectColumn(xHeaders, ["connector", "connectors", "plug_type", "plug_types", "connector_type", "stecker"]);
-      const xKwCol = detectColumn(xHeaders, ["max_kw", "kw", "power_kw", "power", "leistung"]);
-      const xPlugsCol = detectColumn(xHeaders, ["total_plugs", "total", "capacity"]);
-      const xAvailBinCol = detectColumn(xHeaders, ["is_available", "available_flag", "target", "has_free_point"]);
-      const xAvailNumCol = detectColumn(xHeaders, ["available", "available_plugs", "frei"]);
-      const xHourCol = detectColumn(xHeaders, ["hour", "stunde"]);
-      const xMinCol = detectColumn(xHeaders, ["minute", "min"]);
-      const xTsCol = detectColumn(xHeaders, ["slot_timestamp", "timestamp", "timestamp_local", "plug_in_time"]);
-
-      const xStationSet = new Set();
-      const xMetaMap = new Map();
-      const profileAccum = new Map();
-
-      for (const r of xlsxRows) {
-        const sid = xIdCol ? cleanStationId(r[xIdCol]) : "";
-        if (!sid) continue;
-        xStationSet.add(sid);
-        if (!xMetaMap.has(sid)) xMetaMap.set(sid, r);
-
-        let availVal = null;
-        if (xAvailBinCol && r[xAvailBinCol] !== null && r[xAvailBinCol] !== "") {
-          availVal = Number(r[xAvailBinCol]) > 0 ? 1 : 0;
-        } else if (xAvailNumCol && r[xAvailNumCol] !== null && r[xAvailNumCol] !== "") {
-          availVal = Number(r[xAvailNumCol]) > 0 ? 1 : 0;
-        }
-
-        if (availVal !== null && !Number.isNaN(availVal)) {
-          let h = 12;
-          let m = 0;
-          if (xHourCol && r[xHourCol] !== null) {
-            h = Number(r[xHourCol]) || 0;
-            m = xMinCol && Number(r[xMinCol]) >= 30 ? 30 : 0;
-          } else if (xTsCol && r[xTsCol]) {
-            const d = new Date(r[xTsCol]);
-            if (!Number.isNaN(d.getTime())) {
-              h = d.getHours();
-              m = d.getMinutes() >= 30 ? 30 : 0;
-            }
-          }
-          const slot = Math.min(47, Math.max(0, h * 2 + (m === 30 ? 1 : 0)));
-          if (!profileAccum.has(sid)) {
-            profileAccum.set(sid, { sum: new Float64Array(48), cnt: new Uint32Array(48) });
-          }
-          const entry = profileAccum.get(sid);
-          entry.sum[slot] += availVal;
-          entry.cnt[slot] += 1;
-        }
-      }
-
-      const cMetaMap = new Map();
-      const cologneCsvRows = [];
-
-      for (const r of csvRows) {
-        const sid = cIdCol ? cleanStationId(r[cIdCol]) : "";
-        if (!sid) continue;
-
-        const cityStr = cCityCol ? String(r[cCityCol] || "").toLowerCase() : "";
-        const lat = cLatCol ? parseFloat(r[cLatCol]) : NaN;
-        const lon = cLonCol ? parseFloat(r[cLonCol]) : NaN;
-        const inBbox = !Number.isNaN(lat) && !Number.isNaN(lon) && lat >= 50.82 && lat <= 51.09 && lon >= 6.77 && lon <= 7.17;
-        const isCologne = xStationSet.has(sid) || cityStr.includes("köln") || cityStr.includes("koeln") || cityStr.includes("cologne") || inBbox || xStationSet.size === 0;
-
-        if (isCologne) {
-          cMetaMap.set(sid, r);
-          if (cologneCsvRows.length < 100) cologneCsvRows.push(r);
-        }
-      }
-
-      const allIds = Array.from(new Set([...cMetaMap.keys(), ...xMetaMap.keys()])).sort();
-      const stations = allIds.map((sid, idx) => {
-        const mc = cMetaMap.get(sid) || {};
-        const mx = xMetaMap.get(sid) || {};
-
-        let lat = parseFloat(mc[cLatCol] ?? mx[xLatCol]);
-        let lon = parseFloat(mc[cLonCol] ?? mx[xLonCol]);
-
-        if (Number.isNaN(lat) || Number.isNaN(lon) || lat < 50.80 || lat > 51.12 || lon < 6.75 || lon > 7.20) {
-          const angle = idx * 2.39996;
-          const radius = 0.006 + (idx % 25) * 0.0014;
-          lat = Number((50.9413 + Math.cos(angle) * radius).toFixed(6));
-          lon = Number((6.9583 + Math.sin(angle) * radius * 1.45).toFixed(6));
-        }
-
-        const profObj = profileAccum.get(sid);
-        let hourlyProfile = null;
-        let sumAll = 0;
-        let cntAll = 0;
-
-        if (profObj) {
-          hourlyProfile = [];
-          for (let i = 0; i < 48; i++) {
-            if (profObj.cnt[i] > 0) {
-              const rate = profObj.sum[i] / profObj.cnt[i];
-              hourlyProfile.push(Number(rate.toFixed(4)));
-              sumAll += profObj.sum[i];
-              cntAll += profObj.cnt[i];
-            } else {
-              hourlyProfile.push(null);
-            }
-          }
-        }
-
-        const meanRate = cntAll > 0 ? sumAll / cntAll : 0.595;
-        const latestAvailRaw = cAvailCol ? mc[cAvailCol] : null;
-        const latestAvailable = latestAvailRaw !== null && latestAvailRaw !== undefined && latestAvailRaw !== "" ? Number(latestAvailRaw) : null;
-        const totalPlugs = Math.max(1, Number(mc[cPlugsCol] ?? mx[xPlugsCol] ?? 2) || 2);
-
-        return {
-          id: sid,
-          name: String(mc[cNameCol] ?? mx[xNameCol] ?? `Station ${sid}`).trim(),
-          district: String(mc[cDistCol] ?? mx[xDistCol] ?? "Cologne").trim(),
-          operator: String(mc[cOpCol] ?? mx[xOpCol] ?? "TankE Network").trim(),
-          connector: String(mc[cConnCol] ?? mx[xConnCol] ?? "Type 2 / CCS").trim(),
-          kw: Number(mc[cKwCol] ?? mx[xKwCol] ?? (totalPlugs >= 4 ? 50 : 22)) || 22,
-          plugs: totalPlugs,
-          lat,
-          lon,
-          bias: Number(((meanRate - 0.595) * 2.2).toFixed(3)),
-          latestAvailable: Number.isNaN(latestAvailable) ? null : latestAvailable,
-          hourlyProfile,
-          modelProfiles: null
-        };
-      });
-
-      return {
-        source: "Direct Browser Upload",
-        totalCsvRows: csvRows.length,
-        totalCologneCsvRows: cologneCsvRows.length,
-        total30MinRows: xlsxRows.length,
-        stations,
-        samples: {
-          raw_national_feed: csvRows.slice(0, 100),
-          df_cologne: cologneCsvRows,
-          df_30min: xlsxRows.slice(0, 100)
-        }
-      };
-    }
-
     function formatStationHeading(st) {
       return st.name.includes(st.id) ? st.name : `${st.name} (#${st.id})`;
     }
@@ -1220,30 +1227,49 @@
       if (!payload || !Array.isArray(payload.stations) || payload.stations.length === 0) return;
 
       STATIONS = payload.stations;
-      isConnectedToRealFiles = true;
       focusedStationId = null;
 
-      const stCount = STATIONS.length.toLocaleString();
+      const totalCount = STATIONS.length;
+      const panelCount = payload.panelStationCount ?? STATIONS.filter((s) => s.inColognePanel).length;
+      const csvCgnCount = payload.csvCologneStationCount ?? totalCount;
+      const overlapCount = payload.overlapStationCount ?? Math.min(panelCount, csvCgnCount);
       const intCount = (payload.total30MinRows || 2586003).toLocaleString();
+
+      const countBreakdown =
+        panelCount > 0 && panelCount !== totalCount
+          ? `${totalCount.toLocaleString()} Stations (${panelCount.toLocaleString()} Panel + ${(totalCount - panelCount).toLocaleString()} CSV)`
+          : `${totalCount.toLocaleString()} Stations`;
+
       document.getElementById("headerSubtitle").textContent =
-        `${stCount} Stations · ${intCount} Intervals`;
+        `${countBreakdown} · ${intCount} Intervals`;
 
       const statusPill = document.getElementById("datasetStatusPill");
       const statusDot = document.getElementById("datasetStatusDot");
       const statusText = document.getElementById("datasetStatusText");
-      statusPill.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
-      statusDot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse";
-      statusText.textContent = `${stCount} Live`;
+      statusPill.className = "hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold brand-soft-badge border";
+      statusDot.className = "w-1.5 h-1.5 rounded-full bg-[#1D4ED8]";
+      statusText.textContent =
+        panelCount > 0 && panelCount !== totalCount
+          ? `${panelCount} Panel / ${totalCount} Total`
+          : `${totalCount.toLocaleString()} Live`;
 
       if (payload.totalCsvRows) {
         document.getElementById("funnelStep1Count").textContent = payload.totalCsvRows.toLocaleString();
       }
-      document.getElementById("funnelStep2Count").textContent = (payload.totalCologneCsvRows || STATIONS.length).toLocaleString();
-      document.getElementById("funnelStep2Sub").textContent = `${stCount} Cologne stations`;
-      if (payload.total30MinRows) {
-        document.getElementById("funnelStep3Count").textContent = payload.total30MinRows.toLocaleString();
+      document.getElementById("funnelStep2Count").textContent = `${csvCgnCount.toLocaleString()} stations`;
+      document.getElementById("funnelStep2Sub").textContent = `${(payload.totalCologneCsvRows || csvCgnCount).toLocaleString()} Cologne rows`;
+
+      document.getElementById("funnelStep3Count").textContent = `${panelCount.toLocaleString()} stations`;
+      document.getElementById("funnelStep3Sub").textContent = `${intCount} 30-min intervals`;
+
+      document.getElementById("funnelStep4Count").textContent = `${totalCount.toLocaleString()} total`;
+      document.getElementById("funnelStep4Sub").textContent = `${overlapCount.toLocaleString()} overlap · ${totalCount - panelCount} CSV-only`;
+
+      const auditLine = document.getElementById("stationAuditSummaryLine");
+      if (auditLine) {
+        auditLine.textContent =
+          `Verified counts: ${panelCount.toLocaleString()} stations in cologne_30min.xlsx, ${csvCgnCount.toLocaleString()} Cologne stations in CSV (${overlapCount.toLocaleString()} shared), ${totalCount.toLocaleString()} total unique stations loaded.`;
       }
-      document.getElementById("funnelStep4Count").textContent = `${stCount} × ${stCount}`;
 
       if (payload.samples) {
         if (payload.samples.raw_national_feed?.length) {
@@ -1264,6 +1290,7 @@
         station_id: s.id,
         name: s.name,
         district: s.district,
+        in_30min_panel: s.inColognePanel ? "Yes" : "No",
         operator: s.operator,
         connector: s.connector,
         max_kw: s.kw,
@@ -1278,7 +1305,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 4. HAVERSINE DISTANCE, DATE HELPERS & AUTO OPEN-METEO WEATHER RESOLVER
+    // 5. HAVERSINE DISTANCE, 7-DAY HELPERS & LIVE OPEN-METEO WEATHER API
     // -------------------------------------------------------------------------
     function haversineKm(lat1, lon1, lat2, lon2) {
       const R = 6371.0;
@@ -1293,40 +1320,146 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function getArrivalDateObject(dayKey) {
-      const now = new Date();
-      if (dayKey === "tomorrow") {
-        now.setDate(now.getDate() + 1);
-      }
-      return now;
+    function getArrivalDateObject(dayOffset) {
+      const d = new Date();
+      d.setDate(d.getDate() + Number(dayOffset || 0));
+      return d;
     }
 
-    function isArrivalWeekend(dayKey) {
-      const dow = getArrivalDateObject(dayKey).getDay();
-      return dow === 0 || dow === 6;
+    function getArrivalMondayWeekday(dayOffset) {
+      const jsDay = getArrivalDateObject(dayOffset).getDay();
+      return (jsDay + 6) % 7;
+    }
+
+    function formatBerlinIsoHourKey(dayOffset, hour) {
+      const dt = getArrivalDateObject(dayOffset);
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Europe/Berlin",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(dt);
+
+      const y = parts.find((p) => p.type === "year")?.value || dt.getFullYear();
+      const m = parts.find((p) => p.type === "month")?.value || String(dt.getMonth() + 1).padStart(2, "0");
+      const d = parts.find((p) => p.type === "day")?.value || String(dt.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}T${String(hour).padStart(2, "0")}:00`;
+    }
+
+    function updateRawDataApiStatusBadge(isLive, lat, lon) {
+      const badge = document.getElementById("openMeteoApiStatusBadge");
+      if (!badge) return;
+      if (isLive) {
+        badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span><span>Open-Meteo: Live (${lat.toFixed(2)}&deg;, ${lon.toFixed(2)}&deg;)</span>`;
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200";
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-red-600"></span><span>Open-Meteo: Offline Fallback</span>`;
+      }
+    }
+
+    async function fetchLiveWeatherForecast(lat, lon) {
+      const roundedLat = Number(lat.toFixed(3));
+      const roundedLon = Number(lon.toFixed(3));
+
+      if (
+        liveWeatherCache.loaded &&
+        liveWeatherCache.lat === roundedLat &&
+        liveWeatherCache.lon === roundedLon
+      ) {
+        updateRawDataApiStatusBadge(true, roundedLat, roundedLon);
+        return;
+      }
+
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${roundedLat}&longitude=${roundedLon}&hourly=temperature_2m,precipitation&timezone=Europe%2FBerlin&forecast_days=7`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (data?.hourly?.time && data?.hourly?.temperature_2m && data?.hourly?.precipitation) {
+          const map = {};
+          data.hourly.time.forEach((isoTime, idx) => {
+            map[isoTime] = {
+              temp_c: Number(data.hourly.temperature_2m[idx]),
+              rain_mm: Number(data.hourly.precipitation[idx] ?? 0.0)
+            };
+          });
+          liveWeatherCache = {
+            loaded: true,
+            lat: roundedLat,
+            lon: roundedLon,
+            hourlyMap: map
+          };
+          updateRawDataApiStatusBadge(true, roundedLat, roundedLon);
+          runDashboardInference(false);
+        }
+      } catch (err) {
+        liveWeatherCache.loaded = false;
+        updateRawDataApiStatusBadge(false, roundedLat, roundedLon);
+        runDashboardInference(false);
+      }
     }
 
     function initDayButtonLabels() {
-      const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
-      const todayDate = getArrivalDateObject("today");
-      const tomorrowDate = getArrivalDateObject("tomorrow");
-      document.getElementById("dayBtn-today").textContent = `Today · ${fmt.format(todayDate)}`;
-      document.getElementById("dayBtn-tomorrow").textContent = `Tomorrow · ${fmt.format(tomorrowDate)}`;
+      const bar = document.getElementById("daySelectorBar");
+      if (!bar) return;
+      const dateFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+
+      let html = "";
+      for (let offset = 0; offset < 7; offset++) {
+        const dt = getArrivalDateObject(offset);
+        const dowMon0 = getArrivalMondayWeekday(offset);
+        const topLabel = offset === 0 ? "Today" : DAY_NAMES_SHORT[dowMon0];
+        const subLabel = offset === 0 ? DAY_NAMES_SHORT[dowMon0] : dateFmt.format(dt).replace(" ", "\u00A0");
+        const isActive = offset === arrivalDayOffset;
+
+        html += `
+          <button
+            type="button"
+            data-day-offset="${offset}"
+            onclick="setArrivalDayOffset(${offset})"
+            title="${DAY_NAMES_FULL[dowMon0]}, ${dateFmt.format(dt)}"
+            class="day-offset-btn py-1 px-0.5 rounded-lg text-center transition leading-tight ${
+              isActive ? "day-btn-active" : "day-btn-inactive"
+            }"
+          >
+            <div class="text-[10px]">${topLabel}</div>
+            <div class="text-[9px] font-mono opacity-80">${subLabel}</div>
+          </button>
+        `;
+      }
+      bar.innerHTML = html;
     }
 
-    function getAutoWeather(day, hour) {
-      const baseTemp = day === "today" ? 5.2 : 6.8;
+    function getAutoWeather(dayOffset, hour) {
+      if (liveWeatherCache.loaded) {
+        const key = formatBerlinIsoHourKey(dayOffset, hour);
+        const hit = liveWeatherCache.hourlyMap[key];
+        if (hit && !Number.isNaN(hit.temp_c)) {
+          return {
+            temp_c: Number(hit.temp_c.toFixed(1)),
+            rain_mm: Number(hit.rain_mm.toFixed(1)),
+            isLive: true
+          };
+        }
+      }
+
+      const dowMon0 = getArrivalMondayWeekday(dayOffset);
+      const dayTempOffsets = [0.0, 0.7, 1.3, 0.4, 1.8, 2.2, 1.1];
+      const baseTemp = 5.2 + dayTempOffsets[dowMon0];
       const diurnalSwing = Math.sin(((hour - 6) / 24) * 2 * Math.PI) * 2.1;
       const tempC = Number((baseTemp + diurnalSwing).toFixed(1));
 
       let rainMm = 0.0;
-      if (day === "today" && hour >= 16 && hour <= 20) rainMm = 0.2;
-      if (day === "tomorrow" && hour >= 11 && hour <= 15) rainMm = 0.4;
-      return { temp_c: tempC, rain_mm: rainMm };
+      if (dowMon0 === 3 && hour >= 16 && hour <= 20) rainMm = 0.2;
+      if (dowMon0 === 4 && hour >= 11 && hour <= 15) rainMm = 0.4;
+      if (dowMon0 === 0 && hour >= 7 && hour <= 10) rainMm = 0.3;
+      return { temp_c: tempC, rain_mm: rainMm, isLive: false };
     }
 
     // -------------------------------------------------------------------------
-    // 5. SPATIO-TEMPORAL PREDICTION ENGINE
+    // 6. PER-DAY (MON–SUN) SPATIO-TEMPORAL PREDICTION ENGINE
     // -------------------------------------------------------------------------
     function sigmoid(z) {
       return 1 / (1 + Math.exp(-z));
@@ -1337,50 +1470,76 @@
       return Math.log(clamped / (1 - clamped));
     }
 
-    function predictStationSlot(station, day, hour, minute) {
+    function predictStationSlot(station, dayOffset, hour, minute) {
       const slotIdx = Math.min(47, Math.max(0, hour * 2 + (minute === 30 ? 1 : 0)));
-      const dayType = isArrivalWeekend(day) ? "weekend" : "weekday";
+      const dowMon0 = getArrivalMondayWeekday(dayOffset);
+      const dayKey = String(dowMon0);
+      const dayName = DAY_NAMES_FULL[dowMon0];
+      const weather = getAutoWeather(dayOffset, hour);
 
-      if (station.modelProfiles && station.modelProfiles[dayType]) {
-        const prof = station.modelProfiles[dayType];
-        const mlp = Number(prof.mlp?.[slotIdx] ?? 55.0);
-        const catboost = Number(prof.catboost?.[slotIdx] ?? 55.0);
-        const logreg = Number(prof.logreg?.[slotIdx] ?? 55.0);
-        const rf = Number(prof.rf?.[slotIdx] ?? 55.0);
+      if (station.modelProfiles) {
+        const legacyKey = dowMon0 >= 5 ? "weekend" : "weekday";
+        const prof = station.modelProfiles[dayKey] || station.modelProfiles[legacyKey];
+        if (prof) {
+          const liveDeltaPct = weather.isLive
+            ? (weather.temp_c - 6.0) * 0.12 - Math.min(3.5, weather.rain_mm * 0.8)
+            : 0.0;
+          const clampPct = (v) => Number(Math.min(99.0, Math.max(1.0, v + liveDeltaPct)).toFixed(1));
 
-        const scores = { mlp, catboost, logreg, rf };
-        const activeSum = activeModels.reduce((acc, m) => acc + scores[m], 0);
-        const activeScore = Number((activeSum / activeModels.length).toFixed(1));
+          const mlp = clampPct(Number(prof.mlp?.[slotIdx] ?? 55.0));
+          const catboost = clampPct(Number(prof.catboost?.[slotIdx] ?? 55.0));
+          const logreg = clampPct(Number(prof.logreg?.[slotIdx] ?? 55.0));
+          const rf = clampPct(Number(prof.rf?.[slotIdx] ?? 55.0));
 
-        return {
-          mlp: Number(mlp.toFixed(1)),
-          catboost: Number(catboost.toFixed(1)),
-          logreg: Number(logreg.toFixed(1)),
-          rf: Number(rf.toFixed(1)),
-          activeScore,
-          sourceType: "models",
-          dayType
-        };
+          const scores = { mlp, catboost, logreg, rf };
+          const activeSum = activeModels.reduce((acc, m) => acc + scores[m], 0);
+          const activeScore = Number((activeSum / activeModels.length).toFixed(1));
+
+          return {
+            mlp,
+            catboost,
+            logreg,
+            rf,
+            activeScore,
+            sourceType: "models",
+            dowMon0,
+            dayName
+          };
+        }
       }
 
       const t = hour + minute / 60.0;
-      const weather = getAutoWeather(day, hour);
       const weatherFactor = (weather.temp_c - 6.0) * 0.01 - weather.rain_mm * 0.04;
-      const dayShift = day === "tomorrow" ? 0.04 : 0.0;
+
+      const dayCurve =
+        (station.dayProfiles && Array.isArray(station.dayProfiles[dayKey]))
+          ? station.dayProfiles[dayKey]
+          : station.hourlyProfile;
 
       let latent;
-      if (Array.isArray(station.hourlyProfile) && station.hourlyProfile[slotIdx] !== null && station.hourlyProfile[slotIdx] !== undefined) {
-        latent = logit(station.hourlyProfile[slotIdx]) + weatherFactor + dayShift;
+      if (Array.isArray(dayCurve) && dayCurve[slotIdx] !== null && dayCurve[slotIdx] !== undefined) {
+        latent = logit(dayCurve[slotIdx]) + weatherFactor;
       } else {
-        const overnightFree = Math.exp(-Math.pow((t - 3.5) / 3.0, 2)) * 1.15;
-        const morningDip = -Math.exp(-Math.pow((t - 8.5) / 1.8, 2)) * 0.68;
-        const middayBump = Math.exp(-Math.pow((t - 12.5) / 2.2, 2)) * 0.22;
-        const eveningRushDip = -Math.exp(-Math.pow((t - 17.5) / 2.1, 2)) * 0.96;
+        const dayProfilesParams = [
+          { base: -0.06, morn: 0.78, mid: 0.16, eve: 0.94, eveCenter: 17.5 },
+          { base: -0.02, morn: 0.72, mid: 0.20, eve: 0.96, eveCenter: 17.5 },
+          { base:  0.02, morn: 0.68, mid: 0.24, eve: 0.92, eveCenter: 17.5 },
+          { base: -0.04, morn: 0.70, mid: 0.18, eve: 1.04, eveCenter: 18.0 },
+          { base:  0.06, morn: 0.56, mid: 0.12, eve: 0.86, eveCenter: 16.0 },
+          { base:  0.22, morn: 0.18, mid: -0.34, eve: 0.45, eveCenter: 15.5 },
+          { base:  0.34, morn: 0.08, mid: 0.26, eve: 0.36, eveCenter: 18.5 }
+        ];
+        const dp = dayProfilesParams[dowMon0];
+        const overnightFree = Math.exp(-Math.pow((t - 3.5) / 3.0, 2)) * 1.12;
+        const morningDip = -Math.exp(-Math.pow((t - 8.5) / 1.8, 2)) * dp.morn;
+        const middayBump = Math.exp(-Math.pow((t - 12.5) / 2.2, 2)) * dp.mid;
+        const eveningRushDip = -Math.exp(-Math.pow((t - dp.eveCenter) / 2.1, 2)) * dp.eve;
         const capacityFactor = (station.plugs - 2) * 0.16;
         const speedTurnover = station.kw >= 150 ? 0.22 : station.kw >= 50 ? 0.08 : 0.0;
 
         latent =
           0.34 +
+          dp.base +
           station.bias +
           overnightFree +
           morningDip +
@@ -1388,8 +1547,7 @@
           eveningRushDip +
           capacityFactor +
           speedTurnover +
-          weatherFactor +
-          dayShift;
+          weatherFactor;
       }
 
       const mlp = Math.min(0.98, Math.max(0.05, sigmoid(latent * 1.06 - 0.03)));
@@ -1407,13 +1565,14 @@
         logreg: Number((logreg * 100).toFixed(1)),
         rf: Number((rf * 100).toFixed(1)),
         activeScore: Number((ensembleProb * 100).toFixed(1)),
-        sourceType: Array.isArray(station.hourlyProfile) ? "empirical" : "demo",
-        dayType
+        sourceType: Array.isArray(dayCurve) ? "empirical" : "demo",
+        dowMon0,
+        dayName
       };
     }
 
     // -------------------------------------------------------------------------
-    // 6. LOCATION SEARCH, AUTOCOMPLETE, NOMINATIM & GPS
+    // 7. LOCATION SEARCH, AUTOCOMPLETE, NOMINATIM & GPS
     // -------------------------------------------------------------------------
     function handleLocationInput(query) {
       const dropdown = document.getElementById("locationAutocomplete");
@@ -1429,12 +1588,12 @@
       let html = matches
         .map(
           (loc) => `
-          <button type="button" onclick="selectLandmark(${loc.lat}, ${loc.lon}, '${loc.name.replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-2 hover:bg-indigo-50/70 transition flex items-center justify-between gap-2">
+          <button type="button" onclick="selectLandmark(${loc.lat}, ${loc.lon}, '${loc.name.replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-2 hover:bg-[#EFF6FF] transition flex items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-bold text-slate-900">${loc.name}</div>
+              <div class="text-xs font-bold text-[#0F294A]">${loc.name}</div>
               <div class="text-[11px] text-slate-500">${loc.district}</div>
             </div>
-            <span class="text-[10px] font-mono text-slate-400">${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}</span>
+            <span class="text-[10px] font-mono text-slate-400">${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}</span>
           </button>
         `
         )
@@ -1442,8 +1601,8 @@
 
       if (q.length >= 3) {
         html += `
-          <button type="button" onclick="geocodeTypedAddress()" class="w-full text-left px-3 py-2 bg-slate-50 hover:bg-indigo-50 text-indigo-700 text-xs font-semibold flex items-center gap-1.5">
-            <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+          <button type="button" onclick="geocodeTypedAddress()" class="w-full text-left px-3 py-2 bg-[#F3F6FA] hover:bg-[#E0F2FE] text-[#1D4ED8] text-xs font-semibold flex items-center gap-1.5">
+            <i data-lucide="globe" class="w-3.5 h-3.5 text-[#0284C7]"></i>
             <span>Geocode "${query}" in Cologne...</span>
           </button>
         `;
@@ -1458,6 +1617,7 @@
       originLocation = { name, lat, lon };
       document.getElementById("locationSearchInput").value = name;
       document.getElementById("locationAutocomplete").classList.add("hidden");
+      fetchLiveWeatherForecast(lat, lon);
       runDashboardInference(true);
     }
 
@@ -1488,25 +1648,26 @@
         if (data && data.length > 0) {
           const lat = parseFloat(data[0].lat);
           const lon = parseFloat(data[0].lon);
-          if (lat >= 50.82 && lat <= 51.09 && lon >= 6.77 && lon <= 7.17) {
+          if (lat >= 50.83 && lat <= 51.085 && lon >= 6.775 && lon <= 7.162) {
             originLocation = { name: raw, lat, lon };
+            fetchLiveWeatherForecast(lat, lon);
             runDashboardInference(true);
             showToast(`Centered on ${raw}`);
             return;
           }
         }
-        showToast("Outside Cologne bounds — centered on Dom");
-        selectLandmark(50.9413, 6.9583, "Cologne Cathedral (Dom / Hauptbahnhof)");
+        showToast("Outside Cologne bounds — centered on Pinned (50.9331, 6.9880)");
+        selectLandmark(DEFAULT_PIN.lat, DEFAULT_PIN.lon, DEFAULT_PIN.name);
       } catch (e) {
-        showToast("Offline — centered on Dom");
-        selectLandmark(50.9413, 6.9583, "Cologne Cathedral (Dom / Hauptbahnhof)");
+        showToast("Offline — centered on Pinned (50.9331, 6.9880)");
+        selectLandmark(DEFAULT_PIN.lat, DEFAULT_PIN.lon, DEFAULT_PIN.name);
       }
     }
 
     function useMyGpsLocation() {
       if (!navigator.geolocation) {
-        showToast("GPS unavailable — centered on Dom");
-        selectLandmark(50.9413, 6.9583, "Cologne Cathedral (Dom / Hauptbahnhof)");
+        showToast("GPS unavailable — centered on Pinned (50.9331, 6.9880)");
+        selectLandmark(DEFAULT_PIN.lat, DEFAULT_PIN.lon, DEFAULT_PIN.name);
         return;
       }
 
@@ -1515,19 +1676,20 @@
         (pos) => {
           const lat = pos.coords.latitude;
           const lon = pos.coords.longitude;
-          if (lat >= 50.82 && lat <= 51.09 && lon >= 6.77 && lon <= 7.17) {
-            originLocation = { name: "Current GPS Location", lat, lon };
+          if (lat >= 50.83 && lat <= 51.085 && lon >= 6.775 && lon <= 7.162) {
+            originLocation = { name: `Pinned (${lat.toFixed(4)}, ${lon.toFixed(4)})`, lat, lon };
             document.getElementById("locationSearchInput").value = originLocation.name;
+            fetchLiveWeatherForecast(lat, lon);
             runDashboardInference(true);
             showToast("Updated to GPS location");
           } else {
-            showToast("Outside Cologne bounds — centered on Dom");
-            selectLandmark(50.9413, 6.9583, "Cologne Cathedral (Dom / Hauptbahnhof)");
+            showToast("Outside Cologne bounds — centered on Pinned (50.9331, 6.9880)");
+            selectLandmark(DEFAULT_PIN.lat, DEFAULT_PIN.lon, DEFAULT_PIN.name);
           }
         },
         () => {
-          showToast("GPS denied — centered on Dom");
-          selectLandmark(50.9413, 6.9583, "Cologne Cathedral (Dom / Hauptbahnhof)");
+          showToast("GPS denied — centered on Pinned (50.9331, 6.9880)");
+          selectLandmark(DEFAULT_PIN.lat, DEFAULT_PIN.lon, DEFAULT_PIN.name);
         },
         { timeout: 5000 }
       );
@@ -1542,7 +1704,7 @@
     });
 
     // -------------------------------------------------------------------------
-    // 7. CONTROLS: RADIUS (PRESETS + CUSTOM), HARDWARE FILTERS, DAY/TIME, MODELS
+    // 8. CONTROLS: RADIUS, HARDWARE FILTERS, DAY/TIME, MODELS
     // -------------------------------------------------------------------------
     function syncRadiusControls(km) {
       let matchedPreset = false;
@@ -1550,22 +1712,22 @@
         const val = Number(btn.getAttribute("data-radius"));
         if (Math.abs(val - km) < 0.001) {
           matchedPreset = true;
-          btn.classList.add("bg-indigo-600", "text-white", "shadow-xs");
-          btn.classList.remove("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.add("brand-bg", "shadow-xs");
+          btn.classList.remove("pill-inactive");
         } else {
-          btn.classList.remove("bg-indigo-600", "text-white", "shadow-xs");
-          btn.classList.add("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.remove("brand-bg", "shadow-xs");
+          btn.classList.add("pill-inactive");
         }
       });
 
       const customWrapper = document.getElementById("customRadiusWrapper");
       if (customWrapper) {
         if (!matchedPreset) {
-          customWrapper.classList.add("border-indigo-500", "bg-indigo-50/40");
-          customWrapper.classList.remove("border-[#E2E8F0]", "bg-slate-50");
+          customWrapper.classList.add("brand-soft-badge");
+          customWrapper.classList.remove("border-[#D2DFEE]", "bg-[#F3F6FA]");
         } else {
-          customWrapper.classList.remove("border-indigo-500", "bg-indigo-50/40");
-          customWrapper.classList.add("border-[#E2E8F0]", "bg-slate-50");
+          customWrapper.classList.remove("brand-soft-badge");
+          customWrapper.classList.add("border-[#D2DFEE]", "bg-[#F3F6FA]");
         }
       }
     }
@@ -1607,11 +1769,11 @@
       document.querySelectorAll(".conn-pill").forEach((btn) => {
         const val = btn.getAttribute("data-conn");
         if (val === connKey) {
-          btn.classList.add("bg-indigo-600", "text-white");
-          btn.classList.remove("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.add("brand-bg");
+          btn.classList.remove("pill-inactive");
         } else {
-          btn.classList.remove("bg-indigo-600", "text-white");
-          btn.classList.add("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.remove("brand-bg");
+          btn.classList.add("pill-inactive");
         }
       });
       runDashboardInference(false);
@@ -1623,11 +1785,11 @@
       document.querySelectorAll(".power-pill").forEach((btn) => {
         const val = btn.getAttribute("data-power");
         if (val === powerKey) {
-          btn.classList.add("bg-indigo-600", "text-white");
-          btn.classList.remove("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.add("brand-bg");
+          btn.classList.remove("pill-inactive");
         } else {
-          btn.classList.remove("bg-indigo-600", "text-white");
-          btn.classList.add("bg-slate-100", "text-slate-600", "hover:bg-slate-200");
+          btn.classList.remove("brand-bg");
+          btn.classList.add("pill-inactive");
         }
       });
       runDashboardInference(false);
@@ -1653,22 +1815,18 @@
       return true;
     }
 
-    function setArrivalDay(day) {
-      arrivalDay = day;
-      const todayBtn = document.getElementById("dayBtn-today");
-      const tomorrowBtn = document.getElementById("dayBtn-tomorrow");
-
-      if (day === "today") {
-        todayBtn.classList.add("bg-white", "text-indigo-600", "shadow-xs", "font-bold");
-        todayBtn.classList.remove("text-slate-600", "font-semibold");
-        tomorrowBtn.classList.remove("bg-white", "text-indigo-600", "shadow-xs", "font-bold");
-        tomorrowBtn.classList.add("text-slate-600", "font-semibold");
-      } else {
-        tomorrowBtn.classList.add("bg-white", "text-indigo-600", "shadow-xs", "font-bold");
-        tomorrowBtn.classList.remove("text-slate-600", "font-semibold");
-        todayBtn.classList.remove("bg-white", "text-indigo-600", "shadow-xs", "font-bold");
-        todayBtn.classList.add("text-slate-600", "font-semibold");
-      }
+    function setArrivalDayOffset(offset) {
+      arrivalDayOffset = Number(offset) || 0;
+      document.querySelectorAll(".day-offset-btn").forEach((btn) => {
+        const val = Number(btn.getAttribute("data-day-offset"));
+        if (val === arrivalDayOffset) {
+          btn.classList.add("day-btn-active");
+          btn.classList.remove("day-btn-inactive");
+        } else {
+          btn.classList.remove("day-btn-active");
+          btn.classList.add("day-btn-inactive");
+        }
+      });
       runDashboardInference(false);
     }
 
@@ -1693,13 +1851,19 @@
         const key = btn.getAttribute("data-model");
         const badge = btn.querySelector("span:last-child");
         if (activeModels.includes(key)) {
-          btn.classList.add("bg-indigo-600", "text-white", "border-indigo-600");
-          btn.classList.remove("bg-slate-50", "text-slate-700", "border-[#E2E8F0]", "hover:bg-slate-100");
-          if (badge) badge.classList.remove("text-slate-400");
+          btn.classList.add("brand-bg");
+          btn.classList.remove("model-btn-inactive");
+          if (badge) {
+            badge.classList.add("text-blue-100");
+            badge.classList.remove("text-slate-400");
+          }
         } else {
-          btn.classList.remove("bg-indigo-600", "text-white", "border-indigo-600");
-          btn.classList.add("bg-slate-50", "text-slate-700", "border-[#E2E8F0]", "hover:bg-slate-100");
-          if (badge) badge.classList.add("text-slate-400");
+          btn.classList.remove("brand-bg");
+          btn.classList.add("model-btn-inactive");
+          if (badge) {
+            badge.classList.remove("text-blue-100");
+            badge.classList.add("text-slate-400");
+          }
         }
       });
 
@@ -1713,13 +1877,16 @@
     }
 
     // -------------------------------------------------------------------------
-    // 8. CORE DASHBOARD INFERENCE, RANKING & RECOMMENDED EXTRA STATION
+    // 9. CORE DASHBOARD INFERENCE, RANKING & RECOMMENDED EXTRA STATION
     // -------------------------------------------------------------------------
     function runDashboardInference(recenterMap = false) {
       const hour = Number(document.getElementById("arrivalHourSelect").value);
       const minute = Number(document.getElementById("arrivalMinuteSelect").value);
       const timeStr = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
-      const dayLabel = arrivalDay === "today" ? "Today" : "Tomorrow";
+      const dt = getArrivalDateObject(arrivalDayOffset);
+      const dowMon0 = getArrivalMondayWeekday(arrivalDayOffset);
+      const dateStr = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(dt);
+      const dayLabel = arrivalDayOffset === 0 ? `Today (${DAY_NAMES_SHORT[dowMon0]})` : `${DAY_NAMES_SHORT[dowMon0]}, ${dateStr}`;
       const stationTextFilter = (document.getElementById("stationFilterInput")?.value || "").trim().toLowerCase();
 
       document.getElementById("arrivalSummaryBadge").textContent = `${dayLabel} · ${timeStr}`;
@@ -1727,13 +1894,14 @@
       document.getElementById("originCoordsLabel").textContent =
         `${originLocation.lat.toFixed(4)}°N, ${originLocation.lon.toFixed(4)}°E`;
 
-      const weather = getAutoWeather(arrivalDay, hour);
+      const weather = getAutoWeather(arrivalDayOffset, hour);
+      const weatherPrefix = weather.isLive ? "Live Weather" : "Weather (Offline)";
       document.getElementById("autoWeatherText").textContent =
-        `Weather: ${weather.temp_c.toFixed(1)}°C · ${weather.rain_mm.toFixed(1)} mm`;
+        `${weatherPrefix}: ${weather.temp_c.toFixed(1)}°C · ${weather.rain_mm.toFixed(1)} mm`;
 
       const allScored = STATIONS.map((st) => {
         const distKm = haversineKm(originLocation.lat, originLocation.lon, st.lat, st.lon);
-        const preds = predictStationSlot(st, arrivalDay, hour, minute);
+        const preds = predictStationSlot(st, arrivalDayOffset, hour, minute);
         return {
           ...st,
           distanceKm: Number(distKm.toFixed(2)),
@@ -1795,7 +1963,7 @@
 
       const focusedObj = allScored.find((s) => s.id === focusedStationId) || inRange[0] || allScored[0];
       updateFocusedStationHeader(focusedObj);
-      renderDiurnalChart(focusedObj, arrivalDay, hour, minute);
+      renderDiurnalChart(focusedObj, arrivalDayOffset, hour, minute);
     }
 
     function updateFocusedStationHeader(st) {
@@ -1808,10 +1976,10 @@
       probEl.textContent = `${p.toFixed(1)}%`;
       probEl.className =
         p >= 65
-          ? "font-mono text-base font-extrabold text-emerald-600 shrink-0"
+          ? "font-mono text-base font-extrabold text-emerald-700 shrink-0"
           : p >= 40
-            ? "font-mono text-base font-extrabold text-amber-600 shrink-0"
-            : "font-mono text-base font-extrabold text-rose-600 shrink-0";
+            ? "font-mono text-base font-extrabold text-amber-700 shrink-0"
+            : "font-mono text-base font-extrabold text-red-700 shrink-0";
     }
 
     function renderRecommendedBanner() {
@@ -1854,9 +2022,9 @@
       if (stations.length === 0) {
         const nextRadius = Number(Math.min(50, searchRadiusKm + 1.0).toFixed(1));
         listEl.innerHTML = `
-          <div class="p-4 rounded-xl bg-white border border-[#E2E8F0] text-center text-xs text-slate-500 space-y-2">
+          <div class="blue-card p-4 rounded-xl border text-center text-xs text-slate-500 space-y-2">
             <p>No matching stations within <strong>${searchRadiusKm} km</strong>.</p>
-            <button type="button" onclick="setSearchRadius(${nextRadius})" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition">
+            <button type="button" onclick="setSearchRadius(${nextRadius})" class="px-3 py-1.5 rounded-lg text-xs font-bold brand-soft-badge border transition">
               Expand to ${nextRadius} km
             </button>
           </div>
@@ -1880,35 +2048,30 @@
 
           let statusLabel = "High";
           let statusClasses = "bg-emerald-50 text-emerald-700 border-emerald-200";
-          let probColor = "text-emerald-600";
-          let barColor = "bg-[#10B981]";
+          let probColor = "text-emerald-700";
+          let barFill = COCKPIT_PALETTE.highFill;
 
           if (prob < 40) {
             statusLabel = "Busy";
-            statusClasses = "bg-rose-50 text-rose-700 border-rose-200";
-            probColor = "text-rose-600";
-            barColor = "bg-[#F43F5E]";
+            statusClasses = "bg-red-50 text-red-700 border-red-200";
+            probColor = "text-red-700";
+            barFill = COCKPIT_PALETTE.lowFill;
           } else if (prob < 65) {
             statusLabel = "Mod";
             statusClasses = "bg-amber-50 text-amber-700 border-amber-200";
-            probColor = "text-amber-600";
-            barColor = "bg-[#F59E0B]";
+            probColor = "text-amber-700";
+            barFill = COCKPIT_PALETTE.modFill;
           }
 
           const modelPills = activeModels
             .map(
               (mKey) => `
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-[#E2E8F0]">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#EBF1F8] text-[#0F294A] border border-[#D2DFEE]">
                 ${modelNames[mKey]} ${st.preds[mKey]}%
               </span>
             `
             )
             .join("");
-
-          const livePlugBadge =
-            st.latestAvailable !== null && st.latestAvailable !== undefined
-              ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">Free ${st.latestAvailable}/${st.plugs}</span>`
-              : "";
 
           const idTag = st.name.includes(st.id) ? "" : `<span class="text-[11px] font-mono text-slate-400">#${st.id}</span>`;
 
@@ -1917,22 +2080,22 @@
               onclick="selectStationCard('${st.id}', true)"
               class="cursor-pointer rounded-xl border p-3 transition-all ${
                 isFocused
-                  ? "bg-indigo-50/30 border-indigo-500 ring-2 ring-indigo-500/20 shadow-xs"
-                  : "bg-white border-[#E2E8F0] hover:border-indigo-300 shadow-xs"
+                  ? "brand-card-focus"
+                  : "blue-card hover:border-[#3B82F6]"
               }"
             >
               <div class="flex items-start justify-between gap-2.5">
                 <div class="flex items-start gap-2.5 min-w-0">
                   <div class="w-6 h-6 rounded-md font-mono text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5 ${
                     rank === 1
-                      ? "bg-indigo-600 text-white"
-                      : "bg-slate-100 text-slate-700 border border-[#E2E8F0]"
+                      ? "brand-bg"
+                      : "bg-[#EBF1F8] text-[#0F294A] border border-[#D2DFEE]"
                   }">
                     #${rank}
                   </div>
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <h4 class="text-xs sm:text-sm font-bold text-slate-900 truncate">${st.name}</h4>
+                      <h4 class="text-xs sm:text-sm font-bold text-[#0F294A] truncate">${st.name}</h4>
                       ${idTag}
                     </div>
                     <p class="text-[11px] text-slate-500 truncate">
@@ -1949,18 +2112,17 @@
                 </div>
               </div>
 
-              <div class="w-full h-1 bg-slate-100 rounded-full overflow-hidden my-2">
-                <div class="${barColor} h-full rounded-full transition-all duration-300" style="width: ${prob}%"></div>
+              <div class="w-full h-1 bg-[#EBF1F8] rounded-full overflow-hidden my-2">
+                <div class="h-full rounded-full transition-all duration-300" style="width: ${prob}%; background-color: ${barFill};"></div>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
                 <div class="flex items-center gap-1.5 text-slate-600 font-medium flex-wrap">
-                  <span class="font-mono font-bold text-slate-800">${st.distanceKm.toFixed(1)} km</span>
+                  <span class="font-mono font-bold text-[#0F294A]">${st.distanceKm.toFixed(1)} km</span>
                   <span>&middot;</span>
                   <span>${st.plugs}&times; ${st.connector}</span>
                   <span>&middot;</span>
-                  <span class="font-mono">${st.kw} kW</span>
-                  ${livePlugBadge}
+                  <span class="font-mono text-[#0284C7] font-semibold">${st.kw} kW</span>
                 </div>
 
                 <div class="flex items-center gap-1 flex-wrap">
@@ -1978,7 +2140,7 @@
           <button
             type="button"
             onclick="expandStationList()"
-            class="w-full py-2.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-600 font-bold text-xs border border-[#E2E8F0] shadow-xs transition"
+            class="blue-card w-full py-2.5 rounded-xl hover:bg-[#EFF6FF] text-[#1D4ED8] font-bold text-xs border transition"
           >
             Load ${rem} more
           </button>
@@ -2002,13 +2164,13 @@
     }
 
     // -------------------------------------------------------------------------
-    // 9. LEAFLET MAP INITIALIZATION
+    // 10. LEAFLET MAP INITIALIZATION (CARTO VOYAGER BASEMAP)
     // -------------------------------------------------------------------------
     function initCologneMap() {
       const mapEl = document.getElementById("cologneMap");
       if (typeof L === "undefined") {
         mapEl.innerHTML = `
-          <div class="h-full flex items-center justify-center bg-slate-100 text-slate-500 p-4 text-center rounded-xl text-xs font-semibold">
+          <div class="h-full flex items-center justify-center bg-[#F3F6FA] text-slate-500 p-4 text-center rounded-xl text-xs font-semibold">
             Map offline &middot; Use station list on the left
           </div>
         `;
@@ -2027,7 +2189,7 @@
         "cb1_5jpe_1_7d355146521b5f43e3cb5a49";
 
       L.tileLayer(
-        `https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
+        `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`,
         {
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
           subdomains: "abcd",
@@ -2044,14 +2206,15 @@
           lon
         };
         document.getElementById("locationSearchInput").value = originLocation.name;
+        fetchLiveWeatherForecast(lat, lon);
         runDashboardInference(false);
       });
 
       const originIcon = L.divIcon({
         className: "",
         html: `<div class="origin-pin"></div>`,
-        iconSize: [22, 22],
-        iconAnchor: [11, 11]
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
       });
 
       originMarker = L.marker([originLocation.lat, originLocation.lon], { icon: originIcon })
@@ -2060,10 +2223,10 @@
 
       radiusCircle = L.circle([originLocation.lat, originLocation.lon], {
         radius: searchRadiusKm * 1000,
-        color: "#4F46E5",
-        weight: 1.5,
-        fillColor: "#4F46E5",
-        fillOpacity: 0.05,
+        color: COCKPIT_PALETTE.cerulean,
+        weight: 1.75,
+        fillColor: "#38BDF8",
+        fillOpacity: 0.09,
         dashArray: "5, 5"
       }).addTo(mapInstance);
 
@@ -2104,9 +2267,9 @@
 
       visibleStations.forEach((st) => {
         const prob = st.preds.activeScore;
-        let fill = "#F43F5E";
-        if (prob >= 65) fill = "#10B981";
-        else if (prob >= 40) fill = "#F59E0B";
+        let fill = COCKPIT_PALETTE.lowFill;
+        if (prob >= 65) fill = COCKPIT_PALETTE.highFill;
+        else if (prob >= 40) fill = COCKPIT_PALETTE.modFill;
 
         const isFocused = st.id === focusedStationId;
         const isRec = st.id === recId;
@@ -2115,10 +2278,10 @@
         const marker = L.circleMarker([st.lat, st.lon], {
           radius: isFocused ? 10 : isRec ? 8.5 : isInside ? 6.5 : 5,
           fillColor: fill,
-          color: isFocused ? "#4F46E5" : isRec ? "#D97706" : "#FFFFFF",
+          color: isFocused ? COCKPIT_PALETTE.royal : isRec ? COCKPIT_PALETTE.cerulean : "#FFFFFF",
           weight: isFocused || isRec ? 2.5 : 1.5,
           opacity: 1,
-          fillOpacity: isInside || isRec || isFocused ? 0.92 : 0.65
+          fillOpacity: isInside || isRec || isFocused ? 0.92 : 0.68
         });
 
         marker.on("click", (e) => {
@@ -2126,24 +2289,18 @@
           selectStationCard(st.id, false);
         });
 
-        const csvLine =
-          st.latestAvailable !== null && st.latestAvailable !== undefined
-            ? `<div class="flex justify-between"><span>Free:</span><strong>${st.latestAvailable} / ${st.plugs}</strong></div>`
-            : "";
-
         marker.bindPopup(`
           <div class="text-xs space-y-1 min-w-[185px]">
-            <div class="font-bold text-slate-900">${formatStationHeading(st)}</div>
+            <div class="font-bold text-[#0F294A]">${formatStationHeading(st)}</div>
             <div class="text-slate-500">${st.operator}</div>
-            <div class="pt-1 border-t border-slate-100 flex justify-between">
+            <div class="pt-1 border-t border-[#D2DFEE] flex justify-between">
               <span>Distance:</span><strong>${st.distanceKm.toFixed(1)} km</strong>
             </div>
             <div class="flex justify-between">
               <span>Hardware:</span><strong>${st.plugs}&times; ${st.connector} (${st.kw} kW)</strong>
             </div>
-            ${csvLine}
             <div class="flex justify-between">
-              <span>Availability:</span><strong class="text-indigo-600 font-mono">${prob.toFixed(1)}%</strong>
+              <span>Availability:</span><strong style="color:${COCKPIT_PALETTE.royal}" class="font-mono">${prob.toFixed(1)}%</strong>
             </div>
           </div>
         `);
@@ -2154,24 +2311,22 @@
     }
 
     // -------------------------------------------------------------------------
-    // 10. 24-HOUR HALF-HOURLY DIURNAL AVAILABILITY CHART (Chart.js)
+    // 11. 24-HOUR HALF-HOURLY DIURNAL AVAILABILITY CHART (MULTI-SHADE BLUE)
     // -------------------------------------------------------------------------
-    function renderDiurnalChart(station, day, selectedHour, selectedMinute) {
+    function renderDiurnalChart(station, dayOffset, selectedHour, selectedMinute) {
       const ctx = document.getElementById("diurnalChart");
       if (!ctx || typeof Chart === "undefined" || !station) return;
 
-      const dayText = day === "today" ? "Today" : "Tomorrow";
-      const samplePred = predictStationSlot(station, day, selectedHour, selectedMinute);
-      const dayTypeLabel = samplePred.dayType === "weekend" ? "Weekend" : "Weekday";
+      const samplePred = predictStationSlot(station, dayOffset, selectedHour, selectedMinute);
       const srcTag =
         samplePred.sourceType === "models"
-          ? `${dayTypeLabel} Models`
+          ? `${samplePred.dayName} Models`
           : samplePred.sourceType === "empirical"
-            ? "Empirical 30-Min"
-            : "Demo Curve";
+            ? `${samplePred.dayName} 30-Min`
+            : `${samplePred.dayName} Demo`;
 
       document.getElementById("diurnalChartSubtitle").textContent =
-        `${formatStationHeading(station)} · ${dayText} · ${srcTag}`;
+        `${formatStationHeading(station)} · ${srcTag}`;
 
       const labels = [];
       const seriesMap = {
@@ -2187,7 +2342,7 @@
       for (let h = 0; h < 24; h++) {
         for (const m of [0, 30]) {
           labels.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
-          const p = predictStationSlot(station, day, h, m);
+          const p = predictStationSlot(station, dayOffset, h, m);
           seriesMap.mlp.push(p.mlp);
           seriesMap.catboost.push(p.catboost);
           seriesMap.logreg.push(p.logreg);
@@ -2198,10 +2353,10 @@
 
       const datasets = [];
       const modelPalette = {
-        mlp: { label: "MLP", color: "#4F46E5" },
-        catboost: { label: "CatBoost", color: "#0284C7" },
-        logreg: { label: "LogReg", color: "#0D9488" },
-        rf: { label: "Random Forest", color: "#F59E0B" }
+        mlp: { label: "MLP (Royal)", color: "#1D4ED8" },
+        catboost: { label: "CatBoost (Cerulean)", color: "#0284C7" },
+        logreg: { label: "LogReg (Indigo)", color: "#4338CA" },
+        rf: { label: "Random Forest (Cyan)", color: "#0891B2" }
       };
 
       activeModels.forEach((mKey) => {
@@ -2209,7 +2364,7 @@
           label: modelPalette[mKey].label,
           data: seriesMap[mKey],
           borderColor: modelPalette[mKey].color,
-          borderWidth: activeModels.length === 1 ? 2.4 : 1.6,
+          borderWidth: activeModels.length === 1 ? 2.5 : 1.7,
           borderDash: activeModels.length > 1 ? [4, 3] : [],
           tension: 0.35,
           pointRadius: (c) => (activeModels.length === 1 && c.dataIndex === selectedIdx ? 4.5 : 0),
@@ -2221,13 +2376,13 @@
         datasets.unshift({
           label: `Ensemble (${activeModels.length})`,
           data: seriesMap.ensemble,
-          borderColor: "#10B981",
-          backgroundColor: "rgba(16, 185, 129, 0.10)",
+          borderColor: COCKPIT_PALETTE.midnight,
+          backgroundColor: "rgba(2, 132, 199, 0.11)",
           fill: true,
-          borderWidth: 2.5,
+          borderWidth: 2.6,
           tension: 0.35,
           pointRadius: (c) => (c.dataIndex === selectedIdx ? 4.5 : 0),
-          pointBackgroundColor: "#10B981"
+          pointBackgroundColor: COCKPIT_PALETTE.royal
         });
       }
 
@@ -2240,8 +2395,8 @@
           c.save();
           c.beginPath();
           c.setLineDash([4, 4]);
-          c.lineWidth = 1.6;
-          c.strokeStyle = "#4F46E5";
+          c.lineWidth = 1.8;
+          c.strokeStyle = COCKPIT_PALETTE.royal;
           c.moveTo(xPos, chartArea.top);
           c.lineTo(xPos, chartArea.bottom);
           c.stroke();
@@ -2288,7 +2443,7 @@
           },
           scales: {
             x: {
-              ticks: { maxTicksLimit: 12, font: { size: 10, family: "JetBrains Mono" } },
+              ticks: { maxTicksLimit: 12, font: { size: 10, family: "JetBrains Mono" }, color: "#475569" },
               grid: { display: false }
             },
             y: {
@@ -2296,9 +2451,10 @@
               max: 100,
               ticks: {
                 callback: (v) => `${v}%`,
-                font: { size: 10, family: "JetBrains Mono" }
+                font: { size: 10, family: "JetBrains Mono" },
+                color: "#475569"
               },
-              grid: { color: "#F1F5F9" }
+              grid: { color: "#EBF1F8" }
             }
           }
         },
@@ -2307,13 +2463,13 @@
     }
 
     // -------------------------------------------------------------------------
-    // 11. PAGE 2: MODEL EVALUATION (CONFUSION MATRICES & CHARTS)
+    // 12. PAGE 2: MODEL EVALUATION (MULTI-SHADE BLUE CONFUSION MATRICES)
     // -------------------------------------------------------------------------
     const CONFUSION_MATRICES_50 = [
-      { id: "mlp", name: "Neural Network (MLP)", tag: "#1 · AUC 0.7130", tn: 97475, fp: 82074, fn: 72276, tp: 191506, alpha: 1.35 },
-      { id: "catboost", name: "CatBoost Classifier", tag: "#2 · AUC 0.7118", tn: 103682, fp: 75867, fn: 80717, tp: 183065, alpha: 1.30 },
-      { id: "logreg", name: "Logistic Regression", tag: "#3 · AUC 0.7042", tn: 101668, fp: 77881, fn: 76761, tp: 187021, alpha: 1.32 },
-      { id: "rf", name: "Random Forest", tag: "#4 · AUC 0.6985", tn: 42810, fp: 136739, fn: 22685, tp: 241097, alpha: 1.85 }
+      { id: "mlp", name: "Neural Network (MLP)", tag: "#1 · AUC 0.7130", accent: "text-[#1D4ED8]", tn: 97475, fp: 82074, fn: 72276, tp: 191506, alpha: 1.35 },
+      { id: "catboost", name: "CatBoost Classifier", tag: "#2 · AUC 0.7118", accent: "text-[#0284C7]", tn: 103682, fp: 75867, fn: 80717, tp: 183065, alpha: 1.30 },
+      { id: "logreg", name: "Logistic Regression", tag: "#3 · AUC 0.7042", accent: "text-[#4338CA]", tn: 101668, fp: 77881, fn: 76761, tp: 187021, alpha: 1.32 },
+      { id: "rf", name: "Random Forest", tag: "#4 · AUC 0.6985", accent: "text-[#0891B2]", tn: 42810, fp: 136739, fn: 22685, tp: 241097, alpha: 1.85 }
     ];
 
     function resetCutoff() {
@@ -2355,56 +2511,58 @@
         const precision = tp + fp > 0 ? ((tp / (tp + fp)) * 100).toFixed(1) : "0.0";
         const recall = tp + fn > 0 ? ((tp / (tp + fn)) * 100).toFixed(1) : "0.0";
 
-        const cellBg = (val) => {
-          const ratio = val / 263782;
-          if (ratio > 0.65) return "bg-indigo-600 text-white";
-          if (ratio > 0.35) return "bg-indigo-200 text-indigo-950";
-          if (ratio > 0.15) return "bg-indigo-100 text-indigo-900";
-          return "bg-slate-100 text-slate-800";
+        // Multi-shade blue intensity scale across confusion cells
+        const blueCellBg = (val, denom) => {
+          const ratio = val / denom;
+          if (ratio > 0.65) return "bg-[#0F294A] text-white";
+          if (ratio > 0.45) return "bg-[#1D4ED8] text-white";
+          if (ratio > 0.25) return "bg-[#BAE6FD] text-[#0F294A]";
+          return "bg-[#EFF6FF] text-[#1E3A8A]";
         };
 
         return `
-          <div class="rounded-xl border border-[#E2E8F0] p-3 bg-slate-50/40 space-y-2.5">
-            <div class="flex items-center justify-between">
+          <div class="rounded-xl border border-[#D2DFEE] p-3 bg-[#F3F6FA]/70 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
               <div>
-                <h3 class="text-xs sm:text-sm font-bold text-slate-900">${m.name}</h3>
-                <span class="text-[11px] font-mono text-slate-500">${m.tag}</span>
+                <h3 class="text-xs sm:text-sm font-bold text-[#0F294A]">${m.name}</h3>
+                <span class="text-[11px] font-mono font-semibold ${m.accent}">${m.tag}</span>
               </div>
-              <div class="text-right font-mono text-[11px] text-slate-700">
-                <span>Prec <strong>${precision}%</strong></span> &middot; <span>Rec <strong>${recall}%</strong></span>
+              <div class="text-right font-mono text-[11px] flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded brand-soft-badge border">Prec <strong>${precision}%</strong></span>
+                <span class="px-1.5 py-0.5 rounded sky-soft-badge border">Rec <strong>${recall}%</strong></span>
               </div>
             </div>
 
-            <div class="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white">
+            <div class="overflow-hidden rounded-lg border border-[#D2DFEE] bg-white">
               <table class="w-full text-center text-xs">
                 <thead>
-                  <tr class="bg-slate-100 text-[10px] font-bold uppercase text-slate-500 border-b border-slate-200">
+                  <tr class="bg-[#EBF1F8] text-[10px] font-bold uppercase text-[#0F294A] border-b border-[#D2DFEE]">
                     <th class="p-1.5 text-left">Actual \\ Pred</th>
                     <th class="p-1.5">Pred: 0 (Busy)</th>
                     <th class="p-1.5">Pred: 1 (Free)</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200 font-mono">
+                <tbody class="divide-y divide-[#D2DFEE] font-mono">
                   <tr>
-                    <td class="p-2 text-left font-sans font-semibold text-slate-700 bg-slate-50">Actual: 0</td>
-                    <td class="p-2 ${cellBg(tn)}">
+                    <td class="p-2 text-left font-sans font-semibold text-slate-700 bg-[#F3F6FA]">Actual: 0</td>
+                    <td class="p-2 ${blueCellBg(tn, totalNeg)}">
                       <div class="font-bold text-xs sm:text-sm">${tn.toLocaleString()}</div>
-                      <div class="text-[9px] opacity-80">TN</div>
+                      <div class="text-[9px] opacity-85">TN (${((tn / totalNeg) * 100).toFixed(0)}%)</div>
                     </td>
-                    <td class="p-2 ${cellBg(fp)}">
+                    <td class="p-2 ${blueCellBg(fp, totalNeg)}">
                       <div class="font-bold text-xs sm:text-sm">${fp.toLocaleString()}</div>
-                      <div class="text-[9px] opacity-80">FP</div>
+                      <div class="text-[9px] opacity-85">FP (${((fp / totalNeg) * 100).toFixed(0)}%)</div>
                     </td>
                   </tr>
                   <tr>
-                    <td class="p-2 text-left font-sans font-semibold text-slate-700 bg-slate-50">Actual: 1</td>
-                    <td class="p-2 ${cellBg(fn)}">
+                    <td class="p-2 text-left font-sans font-semibold text-slate-700 bg-[#F3F6FA]">Actual: 1</td>
+                    <td class="p-2 ${blueCellBg(fn, totalPos)}">
                       <div class="font-bold text-xs sm:text-sm">${fn.toLocaleString()}</div>
-                      <div class="text-[9px] opacity-80">FN</div>
+                      <div class="text-[9px] opacity-85">FN (${((fn / totalPos) * 100).toFixed(0)}%)</div>
                     </td>
-                    <td class="p-2 ${cellBg(tp)}">
+                    <td class="p-2 ${blueCellBg(tp, totalPos)}">
                       <div class="font-bold text-xs sm:text-sm">${tp.toLocaleString()}</div>
-                      <div class="text-[9px] opacity-80">TP</div>
+                      <div class="text-[9px] opacity-85">TP (${((tp / totalPos) * 100).toFixed(0)}%)</div>
                     </td>
                   </tr>
                 </tbody>
@@ -2438,19 +2596,19 @@
             labels: iterLabels,
             datasets: [
               {
-                label: "Train LogLoss",
+                label: "Training LogLoss",
                 data: trainLosses,
-                borderColor: "#4F46E5",
-                backgroundColor: "rgba(79, 70, 229, 0.08)",
+                borderColor: "#1D4ED8",
+                backgroundColor: "rgba(29, 78, 216, 0.10)",
                 fill: true,
-                borderWidth: 2,
+                borderWidth: 2.2,
                 pointRadius: 1.5,
                 tension: 0.25
               },
               {
-                label: "Val LogLoss",
+                label: "Validation LogLoss",
                 data: valLosses,
-                borderColor: "#10B981",
+                borderColor: "#0284C7",
                 borderWidth: 2,
                 borderDash: [4, 3],
                 pointRadius: 1.5,
@@ -2467,14 +2625,14 @@
             },
             scales: {
               x: {
-                ticks: { maxTicksLimit: 10, font: { size: 10, family: "JetBrains Mono" } },
+                ticks: { maxTicksLimit: 10, font: { size: 10, family: "JetBrains Mono" }, color: "#475569" },
                 grid: { display: false }
               },
               y: {
                 min: 0.568,
                 max: 0.685,
-                ticks: { font: { size: 10, family: "JetBrains Mono" } },
-                grid: { color: "#F1F5F9" }
+                ticks: { font: { size: 10, family: "JetBrains Mono" }, color: "#475569" },
+                grid: { color: "#EBF1F8" }
               }
             }
           }
@@ -2491,11 +2649,11 @@
           data: {
             labels: fpr.map((v) => v.toFixed(1)),
             datasets: [
-              { label: "MLP (0.7130)", data: genRoc(0.402), borderColor: "#4F46E5", borderWidth: 2.2, pointRadius: 0, tension: 0.35 },
-              { label: "CatBoost (0.7118)", data: genRoc(0.405), borderColor: "#0284C7", borderWidth: 1.8, pointRadius: 0, tension: 0.35 },
-              { label: "LogReg (0.7042)", data: genRoc(0.419), borderColor: "#0D9488", borderWidth: 1.8, pointRadius: 0, tension: 0.35 },
-              { label: "RF (0.6985)", data: genRoc(0.431), borderColor: "#F59E0B", borderWidth: 1.8, pointRadius: 0, tension: 0.35 },
-              { label: "Random (0.5000)", data: fpr, borderColor: "#94A3B8", borderDash: [5, 5], borderWidth: 1.4, pointRadius: 0 }
+              { label: "MLP (0.7130)", data: genRoc(0.402), borderColor: "#1D4ED8", borderWidth: 2.3, pointRadius: 0, tension: 0.35 },
+              { label: "CatBoost (0.7118)", data: genRoc(0.405), borderColor: "#0284C7", borderWidth: 2.1, pointRadius: 0, tension: 0.35 },
+              { label: "LogReg (0.7042)", data: genRoc(0.419), borderColor: "#4338CA", borderWidth: 1.9, pointRadius: 0, tension: 0.35 },
+              { label: "RF (0.6985)", data: genRoc(0.431), borderColor: "#0891B2", borderWidth: 1.9, pointRadius: 0, tension: 0.35 },
+              { label: "Random (0.5000)", data: fpr, borderColor: "#B6C9E2", borderDash: [5, 5], borderWidth: 1.4, pointRadius: 0 }
             ]
           },
           options: {
@@ -2507,15 +2665,15 @@
             scales: {
               x: {
                 title: { display: true, text: "FPR", font: { size: 10 } },
-                ticks: { font: { size: 10, family: "JetBrains Mono" } },
+                ticks: { font: { size: 10, family: "JetBrains Mono" }, color: "#475569" },
                 grid: { display: false }
               },
               y: {
                 title: { display: true, text: "TPR", font: { size: 10 } },
                 min: 0,
                 max: 1,
-                ticks: { font: { size: 10, family: "JetBrains Mono" } },
-                grid: { color: "#F1F5F9" }
+                ticks: { font: { size: 10, family: "JetBrains Mono" }, color: "#475569" },
+                grid: { color: "#EBF1F8" }
               }
             }
           }
@@ -2524,7 +2682,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 12. PAGE 3: RAW DATA EXPLORER
+    // 13. PAGE 3: RAW DATA EXPLORER (WITH GREEN/RED STATUS CELL RENDERING)
     // -------------------------------------------------------------------------
     const DATASETS = {
       raw_national_feed: {
@@ -2533,8 +2691,10 @@
           "timestamp_utc", "available_plugs", "total_plugs", "status_code", "in_cologne_polygon"
         ],
         rows: [
-          { event_id: "EVSE-9845101", station_id: "1011385", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "RheinEnergie / TankE", timestamp_utc: "2026-11-19T09:58:12Z", available_plugs: 2, total_plugs: 4, status_code: "AVAILABLE", in_cologne_polygon: true },
-          { event_id: "EVSE-9845104", station_id: "1011904", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "RheinEnergie / TankE", timestamp_utc: "2026-11-19T09:58:18Z", available_plugs: 4, total_plugs: 6, status_code: "AVAILABLE", in_cologne_polygon: true }
+          { event_id: "EVSE-9845101", station_id: "1012601", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "Ionity / TankE", timestamp_utc: "2026-11-19T09:58:12Z", available_plugs: 4, total_plugs: 6, status_code: "AVAILABLE", in_cologne_polygon: true },
+          { event_id: "EVSE-9845104", station_id: "1012478", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "RheinEnergie / TankE", timestamp_utc: "2026-11-19T09:58:18Z", available_plugs: 2, total_plugs: 4, status_code: "AVAILABLE", in_cologne_polygon: true },
+          { event_id: "EVSE-9845109", station_id: "1011385", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "RheinEnergie / TankE", timestamp_utc: "2026-11-19T09:59:02Z", available_plugs: 0, total_plugs: 4, status_code: "OCCUPIED", in_cologne_polygon: true },
+          { event_id: "EVSE-9845115", station_id: "1011788", bundesland: "North Rhine-Westphalia", city: "Cologne", operator: "Allego", timestamp_utc: "2026-11-19T09:59:41Z", available_plugs: 0, total_plugs: 2, status_code: "OCCUPIED", in_cologne_polygon: true }
         ]
       },
       df_cologne: {
@@ -2543,8 +2703,10 @@
           "reserved", "total", "out_of_service", "is_available"
         ],
         rows: [
-          { station_id: "1011385", timestamp_local: "2026-11-19 10:30:00+01:00", district: "Altstadt-Nord", available: 2, occupied: 2, reserved: 0, total: 4, out_of_service: 0, is_available: 1 },
-          { station_id: "1011904", timestamp_local: "2026-11-19 10:38:51+01:00", district: "Neustadt-Nord", available: 4, occupied: 2, reserved: 0, total: 6, out_of_service: 0, is_available: 1 }
+          { station_id: "1012601", timestamp_local: "2026-11-19 10:30:00+01:00", district: "Deutz", available: 4, occupied: 2, reserved: 0, total: 6, out_of_service: 0, is_available: 1 },
+          { station_id: "1012478", timestamp_local: "2026-11-19 10:38:51+01:00", district: "Deutz", available: 2, occupied: 2, reserved: 0, total: 4, out_of_service: 0, is_available: 1 },
+          { station_id: "1011385", timestamp_local: "2026-11-19 10:41:10+01:00", district: "Altstadt-Nord", available: 0, occupied: 4, reserved: 0, total: 4, out_of_service: 0, is_available: 0 },
+          { station_id: "1011788", timestamp_local: "2026-11-19 10:44:05+01:00", district: "Neustadt-Nord", available: 0, occupied: 1, reserved: 0, total: 2, out_of_service: 1, is_available: 0 }
         ]
       },
       df_30min: {
@@ -2553,13 +2715,15 @@
           "is_available", "lag_1", "rolling_mean_3h", "temp_c", "rain_mm"
         ],
         rows: [
-          { station_id: "1011385", slot_timestamp: "2026-11-19 08:00:00+01:00", weekday: 3, hour: 8, minute: 0, is_available: 1, lag_1: 1, rolling_mean_3h: 0.83, temp_c: 4.8, rain_mm: 0.0 },
-          { station_id: "1011904", slot_timestamp: "2026-11-19 09:30:00+01:00", weekday: 3, hour: 9, minute: 30, is_available: 1, lag_1: 1, rolling_mean_3h: 1.00, temp_c: 5.3, rain_mm: 0.0 }
+          { station_id: "1012601", slot_timestamp: "2026-11-19 08:00:00+01:00", weekday: 3, hour: 8, minute: 0, is_available: 1, lag_1: 1, rolling_mean_3h: 0.83, temp_c: 4.8, rain_mm: 0.0 },
+          { station_id: "1012478", slot_timestamp: "2026-11-19 09:30:00+01:00", weekday: 3, hour: 9, minute: 30, is_available: 1, lag_1: 1, rolling_mean_3h: 1.00, temp_c: 5.3, rain_mm: 0.0 },
+          { station_id: "1011385", slot_timestamp: "2026-11-19 17:30:00+01:00", weekday: 3, hour: 17, minute: 30, is_available: 0, lag_1: 0, rolling_mean_3h: 0.17, temp_c: 6.1, rain_mm: 0.2 },
+          { station_id: "1011788", slot_timestamp: "2026-11-19 18:00:00+01:00", weekday: 3, hour: 18, minute: 0, is_available: 0, lag_1: 0, rolling_mean_3h: 0.00, temp_c: 5.8, rain_mm: 0.2 }
         ]
       },
       station_details: {
         columns: [
-          "station_id", "name", "district", "operator", "connector",
+          "station_id", "name", "district", "in_30min_panel", "operator", "connector",
           "max_kw", "total_plugs", "latest_available", "latitude", "longitude"
         ],
         rows: []
@@ -2577,11 +2741,11 @@
 
       document.querySelectorAll(".ds-tab").forEach((btn) => {
         if (btn.id === `ds-tab-${dsKey}`) {
-          btn.classList.add("bg-indigo-600", "text-white", "shadow-xs", "font-bold");
-          btn.classList.remove("bg-slate-100", "text-slate-700", "hover:bg-slate-200", "font-semibold");
+          btn.classList.add("brand-bg", "shadow-xs", "font-bold");
+          btn.classList.remove("ds-tab-inactive");
         } else {
-          btn.classList.remove("bg-indigo-600", "text-white", "shadow-xs", "font-bold");
-          btn.classList.add("bg-slate-100", "text-slate-700", "hover:bg-slate-200", "font-semibold");
+          btn.classList.remove("brand-bg", "shadow-xs", "font-bold");
+          btn.classList.add("ds-tab-inactive");
         }
       });
 
@@ -2639,12 +2803,85 @@
       return rows;
     }
 
+    function formatRawDataCell(col, val) {
+      if (col === "station_id") {
+        return `<td class="px-3 py-2 font-bold text-[#1D4ED8] whitespace-nowrap">${val}</td>`;
+      }
+
+      // Binary availability & lag columns
+      if (col === "is_available" || col === "lag_1") {
+        const num = Number(val);
+        if (num === 1) {
+          return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">1 &middot; Free</span></td>`;
+        }
+        if (num === 0) {
+          return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">0 &middot; Busy</span></td>`;
+        }
+      }
+
+      // Available plug counts
+      if (col === "available" || col === "available_plugs" || col === "latest_available") {
+        if (val === "N/A" || val === null || val === undefined) {
+          return `<td class="px-3 py-2 whitespace-nowrap text-slate-400">N/A</td>`;
+        }
+        const num = Number(val);
+        const cls =
+          num > 0
+            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+            : "bg-red-50 text-red-700 border-red-200";
+        return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded font-bold border ${cls}">${num}</span></td>`;
+      }
+
+      // Occupied or out-of-service plug counts
+      if (col === "occupied" || col === "out_of_service") {
+        const num = Number(val);
+        if (num > 0) {
+          return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded font-bold bg-red-50 text-red-700 border border-red-200">${num}</span></td>`;
+        }
+        return `<td class="px-3 py-2 whitespace-nowrap text-slate-500">0</td>`;
+      }
+
+      // Rolling 3h availability rate
+      if (col === "rolling_mean_3h") {
+        const rate = Number(val);
+        const cls =
+          rate >= 0.65
+            ? "text-emerald-700 font-bold"
+            : rate < 0.40
+              ? "text-red-700 font-bold"
+              : "text-slate-700 font-semibold";
+        return `<td class="px-3 py-2 whitespace-nowrap ${cls}">${rate.toFixed(2)}</td>`;
+      }
+
+      // Status code string
+      if (col === "status_code") {
+        const s = String(val).toUpperCase();
+        const cls =
+          s === "AVAILABLE"
+            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+            : "bg-red-50 text-red-700 border-red-200";
+        return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${cls}">${val}</span></td>`;
+      }
+
+      // Panel / polygon inclusion flags
+      if (col === "in_30min_panel" || col === "in_cologne_polygon") {
+        const isYes = val === true || String(val).toLowerCase() === "yes" || String(val).toLowerCase() === "true";
+        const cls = isYes
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : "bg-red-50 text-red-700 border-red-200";
+        return `<td class="px-3 py-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold border ${cls}">${val}</span></td>`;
+      }
+
+      return `<td class="px-3 py-2 whitespace-nowrap text-slate-700">${val}</td>`;
+    }
+
     function renderDataTable() {
       if (activeDatasetKey === "station_details" && DATASETS.station_details.rows.length === 0) {
         DATASETS.station_details.rows = STATIONS.map((s) => ({
           station_id: s.id,
           name: s.name,
           district: s.district,
+          in_30min_panel: s.inColognePanel ? "Yes" : "No",
           operator: s.operator,
           connector: s.connector,
           max_kw: s.kw,
@@ -2666,7 +2903,7 @@
           ${ds.columns
             .map((col) => {
               const arrow = sortColumn === col ? (sortAsc ? " ↑" : " ↓") : "";
-              return `<th onclick="sortByColumn('${col}')" class="px-3 py-2.5 cursor-pointer hover:bg-slate-100 select-none whitespace-nowrap">${col}${arrow}</th>`;
+              return `<th onclick="sortByColumn('${col}')" class="px-3 py-2.5 cursor-pointer hover:bg-[#DCE6F3] select-none whitespace-nowrap">${col}${arrow}</th>`;
             })
             .join("")}
         </tr>
@@ -2676,16 +2913,8 @@
         .slice(0, 250)
         .map((row) => {
           return `
-            <tr class="hover:bg-slate-50 transition-colors">
-              ${ds.columns
-                .map((col) => {
-                  const val = row[col];
-                  if (col === "station_id") {
-                    return `<td class="px-3 py-2 font-bold text-indigo-600">${val}</td>`;
-                  }
-                  return `<td class="px-3 py-2 whitespace-nowrap text-slate-700">${val}</td>`;
-                })
-                .join("")}
+            <tr class="hover:bg-[#EFF6FF] transition-colors">
+              ${ds.columns.map((col) => formatRawDataCell(col, row[col])).join("")}
             </tr>
           `;
         })
@@ -2722,7 +2951,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 13. NAVIGATION & BOOTSTRAP
+    // 14. NAVIGATION & BOOTSTRAP
     // -------------------------------------------------------------------------
     function switchPage(pageName) {
       ["dashboard", "evaluation", "rawdata"].forEach((p) => {
@@ -2730,12 +2959,12 @@
         const navBtn = document.getElementById(`nav-${p}`);
         if (p === pageName) {
           panel.classList.remove("hidden");
-          navBtn.classList.add("bg-white", "text-indigo-600", "shadow-xs");
-          navBtn.classList.remove("text-slate-600", "hover:text-slate-900");
+          navBtn.classList.add("nav-tab-active");
+          navBtn.classList.remove("nav-tab-inactive");
         } else {
           panel.classList.add("hidden");
-          navBtn.classList.remove("bg-white", "text-indigo-600", "shadow-xs");
-          navBtn.classList.add("text-slate-600", "hover:text-slate-900");
+          navBtn.classList.remove("nav-tab-active");
+          navBtn.classList.add("nav-tab-inactive");
         }
       });
 
@@ -2780,6 +3009,7 @@
       initDayButtonLabels();
       populateArrivalHours();
       initCologneMap();
+      fetchLiveWeatherForecast(originLocation.lat, originLocation.lon);
 
       if (window.__PRELOADED_COLOGNE_DATA__) {
         applyConnectedPayload(window.__PRELOADED_COLOGNE_DATA__);
