@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cologne EV Charging Availability Predictor · 7-Day ML Dashboard</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet Maps -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- SheetJS for Direct Excel/CSV Upload -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- Optional Preloaded Output from connect_cologne_data.py -->
+  <script src="cologne_stations_data.js" onerror="window.__NO_PRELOADED_JS__=true"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    #map {
+      height: 520px;
+      width: 100%;
+      border-radius: 0.75rem;
+      z-index: 1;
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 0.75rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15);
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    input[type="range"] {
+      accent-color: #0284c7;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow">
+          ⚡
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Cologne EV Charging Availability Predictor</h1>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+              7-Day Model Profiles (Mon–Sun)
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">
+            30-Minute Arrival Probability Forecast · ChargeMyRide &amp; Cologne Station Panel
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <div id="dataSourceBadge" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-300 flex items-center gap-2">
+          <span id="dataSourceDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="dataSourceText">Initializing dataset...</span>
+        </div>
+        <button id="openUploadModalBtn" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition shadow-sm flex items-center gap-1.5">
+          <span>📂</span>
+          <span>Load CSV / XLSX</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Left Control & Station List Column -->
+    <aside class="lg:col-span-4 xl:col-span-3 flex flex-col gap-4">
+
+      <!-- 1. Model & Location Controls -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Model &amp; Location</h2>
+          <span id="stationCountPill" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">0 stations</span>
+        </div>
+
+        <!-- ML Model Selector -->
+        <div>
+          <label for="modelSelect" class="block text-xs font-semibold text-slate-700 mb-1">Active Prediction Model</label>
+          <select id="modelSelect" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="catboost">CatBoost Classifier (cologne_model.cbm)</option>
+            <option value="mlp">Neural Network · MLP (cologne_neural_network.joblib)</option>
+            <option value="rf">Random Forest (cologne_random_forest.joblib)</option>
+            <option value="logreg">Logistic Regression (cologne_logistic_regression.joblib)</option>
+            <option value="ensemble">4-Model Ensemble Average</option>
+          </select>
+        </div>
+
+        <!-- District Filter -->
+        <div>
+          <label for="districtFilter" class="block text-xs font-semibold text-slate-700 mb-1">Cologne District</label>
+          <select id="districtFilter" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="ALL">All Cologne Districts</option>
+          </select>
+        </div>
+
+        <!-- Search & Minimum Probability -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="searchInput" class="block text-xs font-semibold text-slate-700 mb-1">Station ID / Name</label>
+            <input id="searchInput" type="text" placeholder="e.g. 1011385" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div>
+            <label for="minProbInput" class="block text-xs font-semibold text-slate-700 mb-1">Min Free %: <span id="minProbVal" class="text-sky-600 font-bold">0%</span></label>
+            <input id="minProbInput" type="range" min="0" max="90" step="5" value="0" class="w-full mt-1.5 cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="flex items-center justify-between pt-1 border-t border-slate-100 text-xs">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-slate-700 font-medium">
+            <input id="panelOnlyCheckbox" type="checkbox" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500" />
+            <span>30-Min Panel Only</span>
+          </label>
+          <button id="useMyLocationBtn" class="text-sky-600 hover:text-sky-700 font-semibold flex items-center gap-1">
+            <span>📍</span>
+            <span>Center Cologne</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. Arrival Day & Time Controls -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Arrival Day &amp; Time</h2>
+          <span id="arrivalSummaryBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200">
+            Today · 12:00
+          </span>
+        </div>
+
+        <!-- Quick Today / Tomorrow Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnToday" data-day="today" class="day-quick-btn py-2 px-3 rounded-lg text-xs font-semibold border transition bg-sky-600 text-white border-sky-600 shadow-sm">
+            Today
+          </button>
+          <button id="btnTomorrow" data-day="tomorrow" class="day-quick-btn py-2 px-3 rounded-lg text-xs font-semibold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50">
+            Tomorrow
+          </button>
+        </div>
+
+        <!-- Individual 7-Day Weekday Selector (Mon-Sun) -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-semibold text-slate-500">Or inspect any weekday curve:</span>
+            <span id="activeDayFullLabel" class="text-[11px] font-bold text-slate-700">Thursday</span>
+          </div>
+          <div id="weekdayPillBar" class="grid grid-cols-7 gap-1">
+            <button type="button" data-wd="0" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Mon</button>
+            <button type="button" data-wd="1" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Tue</button>
+            <button type="button" data-wd="2" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Wed</button>
+            <button type="button" data-wd="3" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Thu</button>
+            <button type="button" data-wd="4" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Fri</button>
+            <button type="button" data-wd="5" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Sat</button>
+            <button type="button" data-wd="6" class="wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition">Sun</button>
+          </div>
+        </div>
+
+        <!-- 30-Minute Time Slider -->
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <label for="slotSlider" class="font-semibold text-slate-700">Arrival Time (30-min intervals)</label>
+            <span id="slotTimeLabel" class="font-mono font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded">12:00</span>
+          </div>
+          <input id="slotSlider" type="range" min="0" max="47" step="1" value="24" class="w-full cursor-pointer" />
+          <div class="flex justify-between text-[10px] text-slate-400 font-mono mt-0.5">
+            <span>00:00</span>
+            <span>06:00</span>
+            <span>12:00</span>
+            <span>18:00</span>
+            <span>23:30</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Top Recommended Stations List -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex-1 flex flex-col min-h-[290px]">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">3. Ranked Stations</h2>
+          <select id="sortSelect" class="text-[11px] font-semibold text-slate-600 bg-slate-100 rounded-md px-2 py-1 border-0 focus:ring-1 focus:ring-sky-500">
+            <option value="prob">Highest Free %</option>
+            <option value="dist">Nearest to Reference</option>
+            <option value="plugs">Most Plugs</option>
+          </select>
+        </div>
+        <div id="stationList" class="space-y-2 overflow-y-auto max-h-[360px] pr-1 custom-scrollbar"></div>
+      </section>
+
+    </aside>
+
+    <!-- Right Map, KPIs & 24-Hour Curve Column -->
+    <div class="lg:col-span-8 xl:col-span-9 flex flex-col gap-4">
+
+      <!-- KPI Summary Strip -->
+      <section class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Citywide Avg Free %</div>
+          <div id="kpiAvgProb" class="text-2xl font-extrabold text-slate-900 mt-1">--%</div>
+          <div id="kpiAvgSub" class="text-[11px] text-slate-500 mt-0.5">Across filtered stations</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">High Availability (&ge;70%)</div>
+          <div id="kpiHighCount" class="text-2xl font-extrabold text-emerald-600 mt-1">--</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Stations likely open</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Congested (&lt;35%)</div>
+          <div id="kpiLowCount" class="text-2xl font-extrabold text-rose-600 mt-1">--</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">High occupancy risk</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-sm">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase">Selected Station</div>
+          <div id="kpiSelectedProb" class="text-2xl font-extrabold text-sky-600 mt-1">--%</div>
+          <div id="kpiSelectedName" class="text-[11px] text-slate-500 mt-0.5 truncate">Click any marker</div>
+        </div>
+      </section>
+
+      <!-- Interactive Map + Station Inspector Split -->
+      <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Leaflet Map -->
+        <div class="xl:col-span-8 bg-white rounded-xl border border-slate-200 p-3 shadow-sm relative">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+            <div class="text-xs font-bold text-slate-700">
+              Cologne Charging Map <span class="font-normal text-slate-400">· Click map to move reference pin or click station marker</span>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] font-medium text-slate-600">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>&ge;70%</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>40–69%</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>&lt;40%</span>
+            </div>
+          </div>
+          <div id="map"></div>
+        </div>
+
+        <!-- Selected Station Detail Card -->
+        <div class="xl:col-span-4 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <span id="detailOperatorBadge" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-sky-50 text-sky-700 mb-1">
+                  Cologne 30-Min Panel
+                </span>
+                <h3 id="detailStationName" class="text-base font-bold text-slate-900">Select a Station</h3>
+                <p id="detailStationSub" class="text-xs text-slate-500 mt-0.5">District · Connector · Power</p>
+              </div>
+              <div class="text-right">
+                <div id="detailBigProb" class="text-2xl font-extrabold text-sky-600">--%</div>
+                <div class="text-[10px] font-semibold text-slate-400 uppercase">Free Prob.</div>
+              </div>
+            </div>
+
+            <!-- Hardware & Distance Metadata -->
+            <div class="grid grid-cols-2 gap-2.5 my-3 text-xs">
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                <div class="text-[10px] text-slate-400 uppercase font-semibold">Plugs &amp; Power</div>
+                <div id="detailPlugsPower" class="font-bold text-slate-800 mt-0.5">--</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                <div class="text-[10px] text-slate-400 uppercase font-semibold">Distance to Pin</div>
+                <div id="detailDistance" class="font-bold text-slate-800 mt-0.5">-- km</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                <div class="text-[10px] text-slate-400 uppercase font-semibold">Latest Snapshot</div>
+                <div id="detailSnapshot" class="font-bold text-slate-800 mt-0.5">--</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+                <div class="text-[10px] text-slate-400 uppercase font-semibold">Nearby (&lt;500m)</div>
+                <div id="detailNearby" class="font-bold text-slate-800 mt-0.5">--</div>
+              </div>
+            </div>
+
+            <!-- All 4 Models Comparison for Selected Day & Time -->
+            <div class="mt-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                4-Model Comparison (<span id="detailModelTimeLabel">Thu 12:00</span>)
+              </div>
+              <div class="space-y-2 text-xs">
+                <div>
+                  <div class="flex justify-between font-medium mb-0.5">
+                    <span class="text-slate-700">CatBoost Classifier</span>
+                    <span id="compCbVal" class="font-bold text-slate-900">--%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="compCbBar" class="h-full bg-sky-600 rounded-full transition-all" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-medium mb-0.5">
+                    <span class="text-slate-700">Neural Network (MLP)</span>
+                    <span id="compMlpVal" class="font-bold text-slate-900">--%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="compMlpBar" class="h-full bg-indigo-500 rounded-full transition-all" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-medium mb-0.5">
+                    <span class="text-slate-700">Random Forest</span>
+                    <span id="compRfVal" class="font-bold text-slate-900">--%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="compRfBar" class="h-full bg-emerald-500 rounded-full transition-all" style="width: 0%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between font-medium mb-0.5">
+                    <span class="text-slate-700">Logistic Regression</span>
+                    <span id="compLrVal" class="font-bold text-slate-900">--%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div id="compLrBar" class="h-full bg-amber-500 rounded-full transition-all" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Best Alternative Time Suggestion -->
+          <div id="bestSlotCallout" class="mt-4 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+            Best window on this day: <strong>--:--</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- 24-Hour Diurnal Curve Chart -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">24-Hour Availability Forecast Curve (30-Min Resolution)</h3>
+            <p id="chartSubtitle" class="text-xs text-slate-500">Click anywhere on the chart to jump to that arrival time</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-600 font-medium">
+              <input id="showAllModelsChartCheckbox" type="checkbox" checked class="rounded border-slate-300 text-sky-600" />
+              <span>Overlay all 4 models</span>
+            </label>
+          </div>
+        </div>
+        <div class="h-[240px] w-full">
+          <canvas id="hourlyChart"></canvas>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Direct File Upload Modal -->
+  <div id="uploadModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Load Cologne Datasets Directly</h3>
+        <button id="closeUploadModalBtn" class="text-slate-400 hover:text-slate-700 text-lg font-bold">&times;</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        For full 4-model inference (<code>.cbm</code> + <code>.joblib</code>), run <code>python connect_cologne_data.py</code> to generate <code>cologne_stations_data.js</code> and refresh this page. Alternatively, upload <code>chargemyride-belegung-2026-11-19.csv</code> and/or <code>cologne_30min.xlsx</code> below to compute empirical 7-day curves in-browser.
+      </p>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">1. National / Cologne Snapshot CSV</label>
+          <input id="csvFileInput" type="file" accept=".csv,.txt" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">2. Cologne 30-Min Panel (XLSX or CSV)</label>
+          <input id="xlsxFileInput" type="file" accept=".xlsx,.xls,.csv" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50" />
+        </div>
+      </div>
+      <div id="uploadStatusText" class="text-xs text-sky-700 font-medium hidden"></div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="cancelUploadBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Close</button>
+        <button id="processUploadBtn" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-sm">Process Files</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Constants & Day-of-Week Utilities (0=Mon ... 6=Sun)
+    // =========================================================================
+    const DAY_NAMES_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const DAY_NAMES_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+    const SLOT_LABELS = Array.from({ length: 48 }, (_, s) => {
+      const h = String(Math.floor(s / 2)).padStart(2, "0");
+      const m = s % 2 === 0 ? "00" : "30";
+      return `${h}:${m}`;
+    });
+
+    const COLOGNE_DISTRICTS_REF = [
+      ["Altstadt-Nord", 50.9413, 6.9583],
+      ["Altstadt-Süd", 50.9245, 6.9605],
+      ["Neustadt-Nord", 50.9465, 6.9420],
+      ["Neustadt-Süd", 50.9285, 6.9380],
+      ["Ehrenfeld", 50.9490, 6.9175],
+      ["Deutz", 50.9385, 6.9828],
+      ["Nippes", 50.9648, 6.9519],
+      ["Lindenthal", 50.9272, 6.9145],
+      ["Sülz", 50.9165, 6.9284],
+      ["Mülheim", 50.9619, 7.0036],
+      ["Kalk", 50.9390, 7.0150],
+      ["Rodenkirchen", 50.8920, 6.9930],
+      ["Porz", 50.8840, 7.0580],
+      ["Chorweiler", 51.0210, 6.8980]
+    ];
+
+    // Convert JS Date.getDay() (0=Sun..6=Sat) -> Python weekday (0=Mon..6=Sun)
+    function dateToPythonWeekday(dateObj) {
+      return (dateObj.getDay() + 6) % 7;
+    }
+
+    function getTodayWeekdayIndex() {
+      return dateToPythonWeekday(new Date());
+    }
+
+    function getTomorrowWeekdayIndex() {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return dateToPythonWeekday(d);
+    }
+
+    function resolveDayIndex(daySelection) {
+      if (daySelection === "today") return getTodayWeekdayIndex();
+      if (daySelection === "tomorrow") return getTomorrowWeekdayIndex();
+      if (typeof daySelection === "string" && daySelection.startsWith("wd_")) {
+        const parsed = parseInt(daySelection.slice(3), 10);
+        if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 6) return parsed;
+      }
+      if (typeof daySelection === "number" && daySelection >= 0 && daySelection <= 6) {
+        return daySelection;
+      }
+      return getTodayWeekdayIndex();
+    }
+
+    function describeDaySelection(daySelection) {
+      const wd = resolveDayIndex(daySelection);
+      const shortName = DAY_NAMES_SHORT[wd];
+      if (daySelection === "today") return `Today (${shortName})`;
+      if (daySelection === "tomorrow") return `Tomorrow (${shortName})`;
+      return DAY_NAMES_FULL[wd];
+    }
+
+    function calcDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371.0;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) *
+          Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // =========================================================================
+    // 2. Application State
+    // =========================================================================
+    const state = {
+      stations: [],
+      selectedStationId: null,
+      activeModel: "catboost",
+      daySelection: "today", // "today" | "tomorrow" | "wd_0".."wd_6"
+      slotIndex: 24, // 12:00
+      district: "ALL",
+      search: "",
+      minProb: 0,
+      panelOnly: false,
+      sortBy: "prob",
+      refLat: 50.9413,
+      refLon: 6.9583,
+      showAllModelsOnChart: true,
+      has7DayProfiles: false
+    };
+
+    let mapInstance = null;
+    let markersLayer = null;
+    let refMarker = null;
+    let hourlyChart = null;
+
+    // =========================================================================
+    // 3. Prediction Lookup (Supports 7-Day "0".."6" & Legacy "weekday"/"weekend")
+    // =========================================================================
+    function getStationDayProfile(station, daySelection, modelKey) {
+      const wd = resolveDayIndex(daySelection);
+      const profiles = station.modelProfiles || {};
+      const dayBucket = profiles[String(wd)] || profiles[wd >= 5 ? "weekend" : "weekday"];
+
+      if (dayBucket) {
+        if (modelKey === "ensemble") {
+          const keys = ["catboost", "mlp", "rf", "logreg"].filter((k) => Array.isArray(dayBucket[k]));
+          if (keys.length > 0) {
+            return Array.from({ length: 48 }, (_, s) => {
+              const avg = keys.reduce((acc, k) => acc + Number(dayBucket[k][s] ?? 55), 0) / keys.length;
+              return Math.round(avg * 10) / 10;
+            });
+          }
+        }
+        if (Array.isArray(dayBucket[modelKey])) {
+          return dayBucket[modelKey];
+        }
+      }
+
+      // Fallback synthetic diurnal profile if station has no precomputed curve
+      const base = 58 + (station.bias || 0) * 12;
+      const dayOffset = [0, -1.5, -2.0, -1.0, 1.5, 6.5, 8.0][wd] || 0;
+      return Array.from({ length: 48 }, (_, s) => {
+        const h = s / 2;
+        const morningDip = -10 * Math.exp(-Math.pow((h - 8.5) / 2.2, 2));
+        const eveningDip = -13 * Math.exp(-Math.pow((h - 17.5) / 2.6, 2));
+        const val = Math.max(5, Math.min(98, base + dayOffset + morningDip + eveningDip));
+        return Math.round(val * 10) / 10;
+      });
+    }
+
+    function predictStationSlot(station, daySelection, slotIdx, modelKey = state.activeModel) {
+      const curve = getStationDayProfile(station, daySelection, modelKey);
+      const clampedSlot = Math.max(0, Math.min(47, slotIdx));
+      return Number(curve[clampedSlot] ?? 55.0);
+    }
+
+    // =========================================================================
+    // 4. Built-in Fallback Demo Stations (if cologne_stations_data.js not loaded)
+    // =========================================================================
+    function generateDemoStations() {
+      const seeds = [
+        { id: "1011385", district: "Altstadt-Nord", lat: 50.9418, lon: 6.9571, plugs: 4, kw: 50, conn: "Type 2 / CCS", bias: 0.12 },
+        { id: "1011402", district: "Neustadt-Nord", lat: 50.9479, lon: 6.9404, plugs: 2, kw: 22, conn: "Type 2", bias: -0.08 },
+        { id: "1011429", district: "Ehrenfeld", lat: 50.9495, lon: 6.9162, plugs: 4, kw: 50, conn: "Type 2 / CCS", bias: 0.05 },
+        { id: "1011451", district: "Deutz", lat: 50.9378, lon: 6.9839, plugs: 6, kw: 150, conn: "CCS", bias: 0.22 },
+        { id: "1011488", district: "Lindenthal", lat: 50.9265, lon: 6.9132, plugs: 2, kw: 22, conn: "Type 2", bias: -0.15 },
+        { id: "1011510", district: "Sülz", lat: 50.9172, lon: 6.9291, plugs: 2, kw: 22, conn: "Type 2", bias: 0.02 },
+        { id: "1011534", district: "Nippes", lat: 50.9642, lon: 6.9524, plugs: 4, kw: 50, conn: "Type 2 / CCS", bias: 0.09 },
+        { id: "1011567", district: "Mülheim", lat: 50.9612, lon: 7.0045, plugs: 2, kw: 22, conn: "Type 2", bias: -0.04 }
+      ];
+
+      return seeds.map((s) => {
+        const modelProfiles = {};
+        for (let wd = 0; wd < 7; wd++) {
+          const wdShift = [-1.0, -2.5, -3.0, -1.5, 2.0, 7.5, 9.5][wd];
+          const makeCurve = (modelOffset) =>
+            Array.from({ length: 48 }, (_, slot) => {
+              const h = slot / 2;
+              const morning = -11 * Math.exp(-Math.pow((h - 8.5) / 2.2, 2));
+              const evening = -14 * Math.exp(-Math.pow((h - 17.5) / 2.5, 2));
+              const v = 60 + s.bias * 40 + wdShift + modelOffset + morning + evening;
+              return Math.round(Math.max(5, Math.min(98, v)) * 10) / 10;
+            });
+          modelProfiles[String(wd)] = {
+            catboost: makeCurve(0),
+            mlp: makeCurve(-1.8),
+            rf: makeCurve(1.4),
+            logreg: makeCurve(-0.9)
+          };
+        }
+        return {
+          id: s.id,
+          name: `Station #${s.id} (${s.district})`,
+          district: s.district,
+          operator: "Cologne 30-Min Panel (Demo)",
+          connector: s.conn,
+          kw: s.kw,
+          plugs: s.plugs,
+          lat: s.lat,
+          lon: s.lon,
+          bias: s.bias,
+          inColognePanel: true,
+          latestAvailable: Math.max(0, Math.round(s.plugs * 0.6)),
+          latestOccupied: Math.floor(s.plugs * 0.4),
+          nearestStationM: 240,
+          nearbyStations500m: 3,
+          modelProfiles
+        };
+      });
+    }
+
+    // =========================================================================
+    // 5. Map Initialization & Marker Rendering
+    // =========================================================================
+    function initMap() {
+      mapInstance = L.map("map", { zoomControl: true }).setView([state.refLat, state.refLon], 12);
+      L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+        attribution: "&copy; OpenStreetMap &copy; CARTO",
+        maxZoom: 19
+      }).addTo(mapInstance);
+
+      markersLayer = L.layerGroup().addTo(mapInstance);
+
+      refMarker = L.marker([state.refLat, state.refLon], {
+        draggable: true,
+        title: "Reference Location (Drag or click map to move)"
+      }).addTo(mapInstance);
+      refMarker.bindPopup("<strong>Reference Pin</strong><br/>Distances are measured from here.");
+
+      refMarker.on("dragend", () => {
+        const pos = refMarker.getLatLng();
+        state.refLat = pos.lat;
+        state.refLon = pos.lng;
+        refreshAllViews();
+      });
+
+      mapInstance.on("click", (e) => {
+        state.refLat = e.latlng.lat;
+        state.refLon = e.latlng.lng;
+        refMarker.setLatLng([state.refLat, state.refLon]);
+        refreshAllViews();
+      });
+    }
+
+    function getProbColor(prob) {
+      if (prob >= 70) return "#10b981"; // emerald-500
+      if (prob >= 40) return "#f59e0b"; // amber-500
+      return "#f43f5e"; // rose-500
+    }
+
+    // =========================================================================
+    // 6. Filtering, Ranking & UI Updates
+    // =========================================================================
+    function getFilteredStations() {
+      const q = state.search.trim().toLowerCase();
+      return state.stations
+        .map((st) => {
+          const prob = predictStationSlot(st, state.daySelection, state.slotIndex, state.activeModel);
+          const distKm = calcDistanceKm(state.refLat, state.refLon, st.lat, st.lon);
+          return { ...st, _prob: prob, _distKm: distKm };
+        })
+        .filter((st) => {
+          if (state.district !== "ALL" && st.district !== state.district) return false;
+          if (state.panelOnly && !st.inColognePanel) return false;
+          if (st._prob < state.minProb) return false;
+          if (q && !st.id.toLowerCase().includes(q) && !st.name.toLowerCase().includes(q) && !st.district.toLowerCase().includes(q)) {
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (state.sortBy === "dist") return a._distKm - b._distKm;
+          if (state.sortBy === "plugs") return b.plugs - a.plugs || b._prob - a._prob;
+          return b._prob - a._prob;
+        });
+    }
+
+    function syncDayButtonsUI() {
+      const todayWd = getTodayWeekdayIndex();
+      const tomorrowWd = getTomorrowWeekdayIndex();
+      const activeWd = resolveDayIndex(state.daySelection);
+
+      const btnToday = document.getElementById("btnToday");
+      const btnTomorrow = document.getElementById("btnTomorrow");
+      btnToday.textContent = `Today (${DAY_NAMES_SHORT[todayWd]})`;
+      btnTomorrow.textContent = `Tomorrow (${DAY_NAMES_SHORT[tomorrowWd]})`;
+
+      document.querySelectorAll(".day-quick-btn").forEach((btn) => {
+        const isSelected = btn.dataset.day === state.daySelection;
+        btn.className = isSelected
+          ? "day-quick-btn py-2 px-3 rounded-lg text-xs font-semibold border transition bg-sky-600 text-white border-sky-600 shadow-sm"
+          : "day-quick-btn py-2 px-3 rounded-lg text-xs font-semibold border transition bg-white text-slate-700 border-slate-300 hover:bg-slate-50";
+      });
+
+      document.querySelectorAll(".wd-pill").forEach((pill) => {
+        const pillWd = parseInt(pill.dataset.wd, 10);
+        const isActive = pillWd === activeWd;
+        pill.className = isActive
+          ? "wd-pill py-1.5 rounded-md text-[11px] font-bold border border-sky-600 bg-sky-600 text-white shadow-xs transition"
+          : "wd-pill py-1.5 rounded-md text-[11px] font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition";
+      });
+
+      const timeStr = SLOT_LABELS[state.slotIndex];
+      document.getElementById("slotTimeLabel").textContent = timeStr;
+      document.getElementById("activeDayFullLabel").textContent = DAY_NAMES_FULL[activeWd];
+      document.getElementById("arrivalSummaryBadge").textContent = `${describeDaySelection(state.daySelection)} · ${timeStr}`;
+    }
+
+    function refreshAllViews() {
+      syncDayButtonsUI();
+      const filtered = getFilteredStations();
+
+      document.getElementById("stationCountPill").textContent = `${filtered.length} stations`;
+
+      // KPIs
+      if (filtered.length > 0) {
+        const avg = filtered.reduce((sum, s) => sum + s._prob, 0) / filtered.length;
+        const highCnt = filtered.filter((s) => s._prob >= 70).length;
+        const lowCnt = filtered.filter((s) => s._prob < 35).length;
+        document.getElementById("kpiAvgProb").textContent = `${avg.toFixed(1)}%`;
+        document.getElementById("kpiHighCount").textContent = String(highCnt);
+        document.getElementById("kpiLowCount").textContent = String(lowCnt);
+      } else {
+        document.getElementById("kpiAvgProb").textContent = "--%";
+        document.getElementById("kpiHighCount").textContent = "0";
+        document.getElementById("kpiLowCount").textContent = "0";
+      }
+
+      // Ensure selected station exists
+      if (!state.selectedStationId || !state.stations.some((s) => s.id === state.selectedStationId)) {
+        state.selectedStationId = filtered[0]?.id || state.stations[0]?.id || null;
+      }
+
+      // Update Map Markers
+      markersLayer.clearLayers();
+      filtered.forEach((st) => {
+        const color = getProbColor(st._prob);
+        const isSelected = st.id === state.selectedStationId;
+        const marker = L.circleMarker([st.lat, st.lon], {
+          radius: isSelected ? 10 : 7,
+          fillColor: color,
+          color: isSelected ? "#0f172a" : "#ffffff",
+          weight: isSelected ? 3 : 1.5,
+          opacity: 1,
+          fillOpacity: 0.9
+        });
+        marker.bindTooltip(
+          `<strong>${st.name}</strong><br/>Free Prob: <b>${st._prob.toFixed(1)}%</b> · ${st.plugs} plugs (${st.kw} kW)`,
+          { direction: "top" }
+        );
+        marker.on("click", () => {
+          state.selectedStationId = st.id;
+          refreshAllViews();
+        });
+        marker.addTo(markersLayer);
+      });
+
+      // Render Ranked Station List
+      const listEl = document.getElementById("stationList");
+      listEl.innerHTML = "";
+      filtered.slice(0, 80).forEach((st) => {
+        const isSel = st.id === state.selectedStationId;
+        const badgeColor =
+          st._prob >= 70
+            ? "bg-emerald-100 text-emerald-800"
+            : st._prob >= 40
+            ? "bg-amber-100 text-amber-800"
+            : "bg-rose-100 text-rose-800";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `w-full text-left p-2.5 rounded-lg border transition flex items-center justify-between gap-2 ${
+          isSel ? "border-sky-500 bg-sky-50/70 shadow-xs" : "border-slate-200 hover:bg-slate-50"
+        }`;
+        btn.innerHTML = `
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-900 truncate">${st.name}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">
+              ${st.plugs} plugs · ${st.kw} kW · ${st._distKm.toFixed(1)} km
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded-md text-xs font-extrabold shrink-0 ${badgeColor}">
+            ${st._prob.toFixed(1)}%
+          </span>
+        `;
+        btn.addEventListener("click", () => {
+          state.selectedStationId = st.id;
+          mapInstance.panTo([st.lat, st.lon]);
+          refreshAllViews();
+        });
+        listEl.appendChild(btn);
+      });
+
+      updateSelectedStationPanel();
+    }
+
+    function updateSelectedStationPanel() {
+      const st = state.stations.find((s) => s.id === state.selectedStationId);
+      if (!st) return;
+
+      const activeWd = resolveDayIndex(state.daySelection);
+      const dayShort = DAY_NAMES_SHORT[activeWd];
+      const dayFull = DAY_NAMES_FULL[activeWd];
+      const timeStr = SLOT_LABELS[state.slotIndex];
+
+      const prob = predictStationSlot(st, state.daySelection, state.slotIndex, state.activeModel);
+      const distKm = calcDistanceKm(state.refLat, state.refLon, st.lat, st.lon);
+
+      document.getElementById("kpiSelectedProb").textContent = `${prob.toFixed(1)}%`;
+      document.getElementById("kpiSelectedName").textContent = st.name;
+
+      document.getElementById("detailOperatorBadge").textContent = st.operator || "Cologne Network";
+      document.getElementById("detailStationName").textContent = st.name;
+      document.getElementById("detailStationSub").textContent = `${st.district} · ${st.connector} · ${st.kw} kW`;
+      document.getElementById("detailBigProb").textContent = `${prob.toFixed(1)}%`;
+      document.getElementById("detailBigProb").style.color = getProbColor(prob);
+
+      document.getElementById("detailPlugsPower").textContent = `${st.plugs} plugs (${st.kw} kW)`;
+      document.getElementById("detailDistance").textContent = `${distKm.toFixed(2)} km`;
+      document.getElementById("detailSnapshot").textContent =
+        st.latestAvailable !== null && st.latestAvailable !== undefined
+          ? `${st.latestAvailable} free / ${st.plugs} total`
+          : "Historical Panel";
+      document.getElementById("detailNearby").textContent =
+        st.nearbyStations500m !== null && st.nearbyStations500m !== undefined
+          ? `${st.nearbyStations500m} stations`
+          : "N/A";
+
+      // 4-model comparison bars
+      document.getElementById("detailModelTimeLabel").textContent = `${dayShort} ${timeStr}`;
+      const pCb = predictStationSlot(st, state.daySelection, state.slotIndex, "catboost");
+      const pMlp = predictStationSlot(st, state.daySelection, state.slotIndex, "mlp");
+      const pRf = predictStationSlot(st, state.daySelection, state.slotIndex, "rf");
+      const pLr = predictStationSlot(st, state.daySelection, state.slotIndex, "logreg");
+
+      document.getElementById("compCbVal").textContent = `${pCb.toFixed(1)}%`;
+      document.getElementById("compCbBar").style.width = `${pCb}%`;
+      document.getElementById("compMlpVal").textContent = `${pMlp.toFixed(1)}%`;
+      document.getElementById("compMlpBar").style.width = `${pMlp}%`;
+      document.getElementById("compRfVal").textContent = `${pRf.toFixed(1)}%`;
+      document.getElementById("compRfBar").style.width = `${pRf}%`;
+      document.getElementById("compLrVal").textContent = `${pLr.toFixed(1)}%`;
+      document.getElementById("compLrBar").style.width = `${pLr}%`;
+
+      // Best slot on this day
+      const activeCurve = getStationDayProfile(st, state.daySelection, state.activeModel);
+      let bestSlot = 0;
+      let bestVal = -1;
+      activeCurve.forEach((v, idx) => {
+        if (v > bestVal) {
+          bestVal = v;
+          bestSlot = idx;
+        }
+      });
+      document.getElementById("bestSlotCallout").innerHTML =
+        `Peak availability on <strong>${dayFull}</strong>: <strong>${SLOT_LABELS[bestSlot]}</strong> (${bestVal.toFixed(1)}% free)`;
+
+      updateHourlyChart(st, dayFull, dayShort);
+    }
+
+    // =========================================================================
+    // 7. 24-Hour Diurnal Chart
+    // =========================================================================
+    function updateHourlyChart(st, dayFull, dayShort) {
+      const ctx = document.getElementById("hourlyChart").getContext("2d");
+      const cbCurve = getStationDayProfile(st, state.daySelection, "catboost");
+      const mlpCurve = getStationDayProfile(st, state.daySelection, "mlp");
+      const rfCurve = getStationDayProfile(st, state.daySelection, "rf");
+      const lrCurve = getStationDayProfile(st, state.daySelection, "logreg");
+      const activeCurve = getStationDayProfile(st, state.daySelection, state.activeModel);
+
+      document.getElementById("chartSubtitle").textContent =
+        `${st.name} · ${dayFull} (${dayShort}) Profile · Click any point to select arrival time`;
+
+      const pointRadii = SLOT_LABELS.map((_, idx) => (idx === state.slotIndex ? 6 : 0));
+      const pointColors = SLOT_LABELS.map((_, idx) => (idx === state.slotIndex ? "#0f172a" : "#0284c7"));
+
+      const datasets = [
+        {
+          label: `Active (${state.activeModel.toUpperCase()})`,
+          data: activeCurve,
+          borderColor: "#0284c7",
+          backgroundColor: "rgba(2, 132, 199, 0.12)",
+          borderWidth: 3,
+          fill: true,
+          tension: 0.3,
+          pointRadius: pointRadii,
+          pointBackgroundColor: pointColors,
+          pointHoverRadius: 6
+        }
+      ];
+
+      if (state.showAllModelsOnChart) {
+        if (state.activeModel !== "catboost") {
+          datasets.push({ label: "CatBoost", data: cbCurve, borderColor: "#0ea5e9", borderWidth: 1.5, borderDash: [4, 3], tension: 0.3, pointRadius: 0 });
+        }
+        if (state.activeModel !== "mlp") {
+          datasets.push({ label: "MLP Neural Net", data: mlpCurve, borderColor: "#6366f1", borderWidth: 1.5, borderDash: [4, 3], tension: 0.3, pointRadius: 0 });
+        }
+        if (state.activeModel !== "rf") {
+          datasets.push({ label: "Random Forest", data: rfCurve, borderColor: "#10b981", borderWidth: 1.5, borderDash: [4, 3], tension: 0.3, pointRadius: 0 });
+        }
+        if (state.activeModel !== "logreg") {
+          datasets.push({ label: "Logistic Reg.", data: lrCurve, borderColor: "#f59e0b", borderWidth: 1.5, borderDash: [4, 3], tension: 0.3, pointRadius: 0 });
+        }
+      }
+
+      if (hourlyChart) {
+        hourlyChart.data.datasets = datasets;
+        hourlyChart.update("none");
+        return;
+      }
+
+      hourlyChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: SLOT_LABELS,
+          datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          onClick: (_, elements) => {
+            if (elements && elements.length > 0) {
+              state.slotIndex = elements[0].index;
+              document.getElementById("slotSlider").value = String(state.slotIndex);
+              refreshAllViews();
+            }
+          },
+          plugins: {
+            legend: {
+              position: "top",
+              labels: { boxWidth: 12, font: { size: 11 } }
+            },
+            tooltip: {
+              callbacks: {
+                label: (item) => `${item.dataset.label}: ${Number(item.raw).toFixed(1)}%`
+              }
+            }
+          },
+          scales: {
+            y: {
+              min: 0,
+              max: 100,
+              ticks: { callback: (v) => `${v}%`, font: { size: 11 } },
+              grid: { color: "#f1f5f9" }
+            },
+            x: {
+              ticks: { maxTicksLimit: 12, font: { size: 11 } },
+              grid: { display: false }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. Data Loading (Preloaded JS Bridge + Direct Browser File Upload)
+    // =========================================================================
+    function applyStationPayload(payload, badgeLabel, isRealModel) {
+      state.stations = payload.stations || [];
+      const firstProfiles = state.stations[0]?.modelProfiles || {};
+      state.has7DayProfiles = Boolean(firstProfiles["0"] && firstProfiles["4"]);
+
+      const dot = document.getElementById("dataSourceDot");
+      const txt = document.getElementById("dataSourceText");
+      dot.className = isRealModel ? "w-2 h-2 rounded-full bg-emerald-400" : "w-2 h-2 rounded-full bg-amber-400";
+      txt.textContent = badgeLabel;
+
+      // Populate District dropdown
+      const districtSelect = document.getElementById("districtFilter");
+      const districts = Array.from(new Set(state.stations.map((s) => s.district).filter(Boolean))).sort();
+      districtSelect.innerHTML = `<option value="ALL">All Cologne Districts (${state.stations.length})</option>`;
+      districts.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        districtSelect.appendChild(opt);
+      });
+
+      state.selectedStationId = state.stations[0]?.id || null;
+      refreshAllViews();
+    }
+
+    function assignDistrictBrowser(lat, lon) {
+      let best = "Cologne";
+      let bestD = 999;
+      for (const [name, dlat, dlon] of COLOGNE_DISTRICTS_REF) {
+        const d = Math.hypot((lat - dlat) * 111.0, (lon - dlon) * 70.0);
+        if (d < bestD) {
+          bestD = d;
+          best = name;
+        }
+      }
+      return bestD <= 8.5 ? best : "Greater Cologne";
+    }
+
+    async function readUploadedSheet(file) {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      return XLSX.utils.sheet_to_json(ws, { defval: null });
+    }
+
+    async function handleBrowserUpload() {
+      const csvFile = document.getElementById("csvFileInput").files[0];
+      const xlsxFile = document.getElementById("xlsxFileInput").files[0];
+      const statusEl = document.getElementById("uploadStatusText");
+
+      if (!csvFile && !xlsxFile) {
+        statusEl.textContent = "Please select at least one CSV or XLSX file.";
+        statusEl.classList.remove("hidden");
+        return;
+      }
+
+      statusEl.textContent = "Parsing uploaded datasets and building 7-day station profiles...";
+      statusEl.classList.remove("hidden");
+
+      const csvRows = csvFile ? await readUploadedSheet(csvFile) : [];
+      const xRows = xlsxFile ? await readUploadedSheet(xlsxFile) : [];
+
+      const stationMap = new Map();
+      const empCounts = new Map(); // sid -> 7 x 48 {sum, cnt}
+
+      xRows.forEach((r) => {
+        const sid = String(r.station_id ?? "").replace(/\.0$/, "").trim();
+        if (!sid) return;
+        const lat = Number(r.latitude);
+        const lon = Number(r.longitude);
+        if (!stationMap.has(sid) && !Number.isNaN(lat) && !Number.isNaN(lon)) {
+          stationMap.set(sid, {
+            id: sid,
+            name: `Station #${sid} (${assignDistrictBrowser(lat, lon)})`,
+            district: assignDistrictBrowser(lat, lon),
+            operator: "Cologne 30-Min Panel (Browser Upload)",
+            connector: r.connector || "Type 2 / CCS",
+            kw: Number(r.kw || r.max_kw) || (Number(r.total) >= 4 ? 50 : 22),
+            plugs: Math.max(1, Number(r.total) || 2),
+            lat,
+            lon,
+            bias: 0,
+            inColognePanel: true,
+            latestAvailable: null,
+            latestOccupied: null,
+            nearestStationM: r.nearest_station_m ? Number(r.nearest_station_m) : null,
+            nearbyStations500m: r.nearby_stations_500m ? Number(r.nearby_stations_500m) : null
+          });
+        }
+
+        const y = Number(r.has_free_point ?? r.is_available ?? r.target);
+        if (!Number.isNaN(y)) {
+          let wd = Number(r.weekday);
+          let h = Number(r.hour);
+          let m = Number(r.minute || 0);
+          if (Number.isNaN(wd) && r.slot_timestamp) {
+            const dt = new Date(r.slot_timestamp);
+            if (!Number.isNaN(dt.getTime())) {
+              wd = dateToPythonWeekday(dt);
+              h = dt.getHours();
+              m = dt.getMinutes();
+            }
+          }
+          if (!Number.isNaN(wd) && !Number.isNaN(h)) {
+            const wdNorm = ((Math.round(wd) % 7) + 7) % 7;
+            const slot = Math.max(0, Math.min(47, Math.round(h) * 2 + (m >= 30 ? 1 : 0)));
+            if (!empCounts.has(sid)) {
+              empCounts.set(
+                sid,
+                Array.from({ length: 7 }, () => Array.from({ length: 48 }, () => ({ sum: 0, cnt: 0 })))
+              );
+            }
+            const cell = empCounts.get(sid)[wdNorm][slot];
+            cell.sum += y * 100;
+            cell.cnt += 1;
+          }
+        }
+      });
+
+      csvRows.forEach((r) => {
+        const sid = String(r.station_id ?? "").replace(/\.0$/, "").trim();
+        if (!sid) return;
+        const lat = Number(r.latitude);
+        const lon = Number(r.longitude);
+        const inBbox = lat >= 50.82 && lat <= 51.09 && lon >= 6.77 && lon <= 7.17;
+        if (!stationMap.has(sid) && !inBbox) return;
+        if (!stationMap.has(sid)) {
+          stationMap.set(sid, {
+            id: sid,
+            name: `Station #${sid} (${assignDistrictBrowser(lat, lon)})`,
+            district: assignDistrictBrowser(lat, lon),
+            operator: "ChargeMyRide Network",
+            connector: r.connector || "Type 2 / CCS",
+            kw: Number(r.kw || r.max_kw) || 22,
+            plugs: Math.max(1, Number(r.total) || 2),
+            lat,
+            lon,
+            bias: 0,
+            inColognePanel: false,
+            latestAvailable: r.available !== null ? Number(r.available) : null,
+            latestOccupied: r.occupied !== null ? Number(r.occupied) : null,
+            nearestStationM: null,
+            nearbyStations500m: null
+          });
+        } else {
+          const existing = stationMap.get(sid);
+          if (r.available !== null) existing.latestAvailable = Number(r.available);
+          if (r.occupied !== null) existing.latestOccupied = Number(r.occupied);
+        }
+      });
+
+      const stations = Array.from(stationMap.values()).map((st) => {
+        const grid = empCounts.get(st.id);
+        const modelProfiles = {};
+        for (let wd = 0; wd < 7; wd++) {
+          const curve = Array.from({ length: 48 }, (_, s) => {
+            if (grid && grid[wd][s].cnt > 0) {
+              return Math.round((grid[wd][s].sum / grid[wd][s].cnt) * 10) / 10;
+            }
+            const h = s / 2;
+            const wdShift = wd >= 5 ? 7 : -1;
+            const base = 58 + wdShift - 11 * Math.exp(-Math.pow((h - 17.5) / 2.6, 2));
+            return Math.round(Math.max(5, Math.min(98, base)) * 10) / 10;
+          });
+          modelProfiles[String(wd)] = {
+            catboost: curve,
+            mlp: curve,
+            rf: curve,
+            logreg: curve
+          };
+        }
+        return { ...st, modelProfiles };
+      });
+
+      applyStationPayload({ stations }, `Loaded ${stations.length} stations (Browser Upload)`, false);
+      document.getElementById("uploadModal").classList.add("hidden");
+      document.getElementById("uploadModal").classList.remove("flex");
+    }
+
+    // =========================================================================
+    // 9. Event Listeners & Boot
+    // =========================================================================
+    function bindEvents() {
+      document.getElementById("modelSelect").addEventListener("change", (e) => {
+        state.activeModel = e.target.value;
+        refreshAllViews();
+      });
+
+      document.getElementById("districtFilter").addEventListener("change", (e) => {
+        state.district = e.target.value;
+        refreshAllViews();
+      });
+
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        state.search = e.target.value;
+        refreshAllViews();
+      });
+
+      document.getElementById("minProbInput").addEventListener("input", (e) => {
+        state.minProb = Number(e.target.value);
+        document.getElementById("minProbVal").textContent = `${state.minProb}%`;
+        refreshAllViews();
+      });
+
+      document.getElementById("panelOnlyCheckbox").addEventListener("change", (e) => {
+        state.panelOnly = e.target.checked;
+        refreshAllViews();
+      });
+
+      document.getElementById("sortSelect").addEventListener("change", (e) => {
+        state.sortBy = e.target.value;
+        refreshAllViews();
+      });
+
+      document.getElementById("useMyLocationBtn").addEventListener("click", () => {
+        state.refLat = 50.9413;
+        state.refLon = 6.9583;
+        refMarker.setLatLng([state.refLat, state.refLon]);
+        mapInstance.setView([state.refLat, state.refLon], 12);
+        refreshAllViews();
+      });
+
+      document.querySelectorAll(".day-quick-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.daySelection = btn.dataset.day;
+          refreshAllViews();
+        });
+      });
+
+      document.querySelectorAll(".wd-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          state.daySelection = `wd_${pill.dataset.wd}`;
+          refreshAllViews();
+        });
+      });
+
+      document.getElementById("slotSlider").addEventListener("input", (e) => {
+        state.slotIndex = Number(e.target.value);
+        refreshAllViews();
+      });
+
+      document.getElementById("showAllModelsChartCheckbox").addEventListener("change", (e) => {
+        state.showAllModelsOnChart = e.target.checked;
+        refreshAllViews();
+      });
+
+      // Modal controls
+      const modal = document.getElementById("uploadModal");
+      document.getElementById("openUploadModalBtn").addEventListener("click", () => {
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      });
+      const closeModal = () => {
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      };
+      document.getElementById("closeUploadModalBtn").addEventListener("click", closeModal);
+      document.getElementById("cancelUploadBtn").addEventListener("click", closeModal);
+      document.getElementById("processUploadBtn").addEventListener("click", handleBrowserUpload);
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      initMap();
+      bindEvents();
+
+      if (window.__PRELOADED_COLOGNE_DATA__ && Array.isArray(window.__PRELOADED_COLOGNE_DATA__.stations)) {
+        const count = window.__PRELOADED_COLOGNE_DATA__.stations.length;
+        const firstP = window.__PRELOADED_COLOGNE_DATA__.stations[0]?.modelProfiles || {};
+        const modeTag = firstP["0"] ? "7-Day Mon–Sun" : "Weekday/Weekend";
+        applyStationPayload(
+          window.__PRELOADED_COLOGNE_DATA__,
+          `Saved Models Active · ${count} stations (${modeTag})`,
+          true
+        );
+      } else {
+        const demoStations = generateDemoStations();
+        applyStationPayload(
+          { stations: demoStations },
+          `Demo Mode (Run connect_cologne_data.py for full dataset)`,
+          false
+        );
+      }
+    });
+  </script>
+</body>
+</html>
